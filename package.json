@@ -7,7 +7,7 @@
   },
   "devDependencies": {
     "@ai-sdk/provider-utils": "4.0.54",
-    "@convex-dev/action-cache": "0.3.1",
+    "@convex-dev/action-cache": "0.3.2",
     "@convex-dev/agent": "0.6.4",
     "@convex-dev/aggregate": "0.3.1",
     "@convex-dev/presence": "0.3.2",
