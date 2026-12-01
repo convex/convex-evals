@@ -45,6 +45,9 @@ describe("ALL_MODELS", () => {
     expect(ALL_MODELS).toContain("x-ai/grok-4.6");
     expect(ALL_MODELS).toContain("meta/muse-wonder");
     expect(ALL_MODELS).toContain("meta/muse-spark-1.3");
+    expect(ALL_MODELS).toContain("amazon/ergo-1.0");
+    expect(ALL_MODELS).toContain("thinkingmachines/inkling-2-small");
+    expect(ALL_MODELS).toContain("thinkingmachines/inkling-2-mini");
   });
 });
 
