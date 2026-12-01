@@ -67,7 +67,11 @@ import {
   closeClient,
   type EvalIndividualResult,
 } from "./reporting.js";
-import type { LanguageModelUsage } from "ai";
+import {
+  APICallError,
+  NoOutputGeneratedError,
+  type LanguageModelUsage,
+} from "ai";
 
 config(); // Load .env
 
@@ -942,6 +946,12 @@ export function isTransientProviderError(error: unknown): boolean {
   if (error instanceof EmptyProviderResponseError) return true;
   if (error instanceof ClientWebTimeoutError) return true;
   if (error instanceof ClientWebProviderError) return true;
+  // A stream that failed before any output. The model never answered, so this
+  // must not count as a wrong answer (30 Nov 2026: OpenRouter credits ran out
+  // and whole runs scored near zero).
+  if (NoOutputGeneratedError.isInstance(error)) return true;
+  // 402: the OpenRouter account is out of credit or over its in-flight budget.
+  if (APICallError.isInstance(error) && error.statusCode === 402) return true;
   const lower = String(error).toLowerCase();
   return (
     isRateLimitError(lower) ||

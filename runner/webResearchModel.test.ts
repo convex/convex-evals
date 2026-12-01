@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { APICallError } from "ai";
+import { isTransientProviderError } from "./index.js";
 import { EmptyProviderResponseError, Model } from "./models/modelCodegen.js";
 import { resolveModelDefaults } from "./models/index.js";
 import { WEB_RESEARCH_LIMITS } from "./models/webResearchTools.js";
@@ -210,6 +212,31 @@ describe("web research through the real SDK adapters", () => {
       sessionId: "session-web-test",
     });
     expect(result.openRouterGenerationId).toBe("gen-header");
+  });
+
+  it("surfaces OpenRouter's 402 instead of a generic no-output error", async () => {
+    process.env.EVALS_EXPERIMENT = "no_guidelines";
+    const model = stub(
+      () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message: "This request would exceed your available credits",
+              code: 402,
+            },
+          }),
+          { status: 402, headers: { "content-type": "application/json" } },
+        ),
+    );
+    const error: unknown = await model
+      .generate("Build a backend.", { sessionId: "session-web-test" })
+      .then(
+        () => null,
+        (e: unknown) => e,
+      );
+    expect(APICallError.isInstance(error)).toBe(true);
+    expect((error as APICallError).statusCode).toBe(402);
+    expect(isTransientProviderError(error)).toBe(true);
   });
 
   it("lets the runner retry a completed but empty provider response", async () => {
