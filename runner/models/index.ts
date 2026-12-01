@@ -44,6 +44,9 @@ export const ALL_MODELS: string[] = [
   "x-ai/grok-4.6",
   "meta/muse-wonder",
   "meta/muse-spark-1.3",
+  "amazon/ergo-1.0",
+  "thinkingmachines/inkling-2-small",
+  "thinkingmachines/inkling-2-mini",
 ];
 
 export const MODEL_NAMES: Set<string> = new Set(ALL_MODELS);
