@@ -567,7 +567,7 @@ export class Model {
     let timeToFirstTokenMs: number | undefined;
     // streamText reports a failed request (e.g. OpenRouter's 402 when credits
     // run out) only through onError, then rejects with a generic
-    // NoOutputGeneratedError. Keep the real error so it is logged and judged.
+    // NoOutputGeneratedError. Keep the real error so the logs show it.
     let streamError: unknown;
 
     const options: Parameters<typeof streamText>[0] = {
@@ -602,10 +602,21 @@ export class Model {
       result.usage,
       result.response,
     ]).catch((error: unknown) => {
-      throw NoOutputGeneratedError.isInstance(error) &&
-        streamError !== undefined
-        ? streamError
-        : error;
+      if (
+        !NoOutputGeneratedError.isInstance(error) ||
+        streamError === undefined
+      )
+        throw error;
+      // Keep the NoOutputGeneratedError type so it is always judged a
+      // provider failure, but name the real cause in its message.
+      throw new NoOutputGeneratedError({
+        message: `No output generated: ${
+          streamError instanceof Error
+            ? streamError.message
+            : JSON.stringify(streamError)
+        }`,
+        cause: streamError instanceof Error ? streamError : undefined,
+      });
     });
     const openRouterGenerationId = extractOpenRouterGenerationId(response);
 
