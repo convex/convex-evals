@@ -7,7 +7,12 @@ import {
   generateWithClientWeb,
   validateClientWebRun,
 } from "./clientWebResearch";
-import { streamText, type LanguageModel, type LanguageModelUsage } from "ai";
+import {
+  NoOutputGeneratedError,
+  streamText,
+  type LanguageModel,
+  type LanguageModelUsage,
+} from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { FetchFunction } from "@ai-sdk/provider-utils";
@@ -560,6 +565,10 @@ export class Model {
 
     const requestStartedAt = Date.now();
     let timeToFirstTokenMs: number | undefined;
+    // streamText reports a failed request (e.g. OpenRouter's 402 when credits
+    // run out) only through onError, then rejects with a generic
+    // NoOutputGeneratedError. Keep the real error so the logs show it.
+    let streamError: unknown;
 
     const options: Parameters<typeof streamText>[0] = {
       ...baseOptions,
@@ -575,6 +584,9 @@ export class Model {
         if (chunk.text.length === 0) return;
         timeToFirstTokenMs = Date.now() - requestStartedAt;
       },
+      onError: ({ error }) => {
+        streamError ??= error;
+      },
     };
 
     if (this.resolved.apiKind === "responses") {
@@ -589,7 +601,23 @@ export class Model {
       result.text,
       result.usage,
       result.response,
-    ]);
+    ]).catch((error: unknown) => {
+      if (
+        !NoOutputGeneratedError.isInstance(error) ||
+        streamError === undefined
+      )
+        throw error;
+      // Keep the NoOutputGeneratedError type so it is always judged a
+      // provider failure, but name the real cause in its message.
+      throw new NoOutputGeneratedError({
+        message: `No output generated: ${
+          streamError instanceof Error
+            ? streamError.message
+            : JSON.stringify(streamError)
+        }`,
+        cause: streamError instanceof Error ? streamError : undefined,
+      });
+    });
     const openRouterGenerationId = extractOpenRouterGenerationId(response);
 
     // Some capacity failures arrive as a successful HTTP stream with no text,

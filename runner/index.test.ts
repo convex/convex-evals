@@ -13,6 +13,7 @@ import {
   runEvalsForModel,
 } from "./index.js";
 import type { EvalIndividualResult } from "./reporting.js";
+import { APICallError, NoOutputGeneratedError } from "ai";
 import { InfrastructureError } from "./convexBackend.js";
 import {
   ClientWebProviderError,
@@ -355,6 +356,21 @@ describe("isTransientProviderError", () => {
         new InfrastructureError("Client web generation failed: bad shape"),
       ),
     ).toBe(false);
+  });
+  it("treats a stream that produced no output as a provider failure", () => {
+    expect(isTransientProviderError(new NoOutputGeneratedError())).toBe(true);
+  });
+  it("treats OpenRouter running out of credit (402) as a provider failure", () => {
+    expect(
+      isTransientProviderError(
+        new APICallError({
+          message: "This request would exceed your available credits",
+          url: "https://openrouter.ai/api/v1/chat/completions",
+          requestBodyValues: {},
+          statusCode: 402,
+        }),
+      ),
+    ).toBe(true);
   });
 });
 
