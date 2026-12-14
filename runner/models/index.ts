@@ -33,6 +33,7 @@ export const ALL_MODELS: string[] = [
   "anthropic/claude-opus-5.5",
   "anthropic/claude-fable-5.2",
   "anthropic/claude-haiku-5.5",
+  "openai/gpt-6.3-astra",
   "openai/gpt-6.2-astra",
   "openai/gpt-6.2-sol",
   "google/gemini-4-neon",

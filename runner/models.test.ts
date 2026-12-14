@@ -34,6 +34,7 @@ describe("ALL_MODELS", () => {
     expect(ALL_MODELS).toContain("anthropic/claude-opus-5.5");
     expect(ALL_MODELS).toContain("anthropic/claude-fable-5.2");
     expect(ALL_MODELS).toContain("anthropic/claude-haiku-5.5");
+    expect(ALL_MODELS).toContain("openai/gpt-6.3-astra");
     expect(ALL_MODELS).toContain("openai/gpt-6.2-astra");
     expect(ALL_MODELS).toContain("openai/gpt-6.2-sol");
     expect(ALL_MODELS).toContain("google/gemini-4-neon");
