@@ -144,27 +144,30 @@ describe("periodic selector helpers", () => {
     });
   });
 
+  it("rejects a stale matrix that would schedule the retired condition", () => {
+    expect(() => buildPeriodicMatrix(["a"], ["default"])).toThrow(
+      "Unsupported periodic experiment",
+    );
+  });
+
   it("skips only the web condition for web-excluded models", () => {
     expect(
       buildPeriodicMatrix(
         ["a", "b"],
-        ["default", "no_guidelines", "no_guidelines_with_web"],
+        ["no_guidelines", "no_guidelines_with_web"],
         new Set(["b"]),
       ),
     ).toEqual([
-      { model: "a", experiment: "default" },
       { model: "a", experiment: "no_guidelines" },
       { model: "a", experiment: "no_guidelines_with_web" },
-      { model: "b", experiment: "default" },
       { model: "b", experiment: "no_guidelines" },
     ]);
   });
 
   it("keeps excluded models when web is not scheduled", () => {
     expect(
-      buildPeriodicMatrix(["b"], ["default", "no_guidelines"], new Set(["b"])),
+      buildPeriodicMatrix(["b"], ["no_guidelines"], new Set(["b"])),
     ).toEqual([
-      { model: "b", experiment: "default" },
       { model: "b", experiment: "no_guidelines" },
     ]);
   });

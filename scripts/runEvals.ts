@@ -162,8 +162,7 @@ export function buildEnvVars(
   }
 
   // The selected condition wins over flags inherited from a previous shell run.
-  if (options.experiment) env.EVALS_EXPERIMENT = options.experiment;
-  else delete env.EVALS_EXPERIMENT;
+  env.EVALS_EXPERIMENT = options.experiment ?? "no_guidelines";
 
   if (options.experiment === "no_guidelines_with_web") {
     env.CLIENT_WEB_TOOLS = "1";
@@ -196,7 +195,7 @@ async function runEvals(options: RunOptions): Promise<void> {
   console.log("Configuration:");
   console.log(`  Models: ${env.MODELS ?? "(none)"}`);
   console.log(`  Filter: ${options.filter || "(all)"}`);
-  console.log(`  Experiment: ${options.experiment || "(none)"}`);
+  console.log(`  Experiment: ${options.experiment ?? "no_guidelines"}`);
   if (options.experiment === "no_guidelines_with_web")
     console.log(
       "  Web tools: filtered Exa search and fetch; local reporting disabled",
@@ -321,17 +320,15 @@ async function selectModels(): Promise<SelectResult<string[]>> {
 
 async function selectExperiment(): Promise<SelectResult<Experiment | undefined>> {
   const choice = await select({
-    message: "Run an experiment?",
+    message: "Which condition?",
     choices: [
-      { name: "No experiment (use guidelines)", value: "none" },
-      { name: "no_guidelines (skip Convex guidelines)", value: "no_guidelines" },
+      { name: "no_guidelines (baseline)", value: "no_guidelines" },
       { name: "no_guidelines_with_web (shared web tools, no guidelines)", value: "no_guidelines_with_web" },
       { name: "← Back", value: "back" },
     ],
   });
 
   if (choice === "back") return BACK;
-  if (choice === "none") return undefined;
   return choice as Experiment;
 }
 

@@ -3,11 +3,32 @@ import {
   computeCostMinimumIntervalMs,
   computeTargetIntervalMs,
   getSchedulingDecision,
+  loadSchedulingMetadata,
 } from "./modelScheduling.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const HALF_SATURATION_DAYS = 365;
+
+it("uses the baseline for both the periodic cooldown and cost", async () => {
+  const now = 10 * DAY_MS;
+  const client = {
+    async query(_query: unknown, args: { slug?: string; experiment?: string }) {
+      if (args.slug) return { _id: "model" };
+      expect(args.experiment).toBe("no_guidelines");
+      return { latestRunTime: now - 1000, averageRunCostUsd: 7 };
+    },
+  };
+  const metadata = await loadSchedulingMetadata(
+    client as unknown as Parameters<typeof loadSchedulingMetadata>[0],
+    ["model"],
+    now,
+  );
+  expect(metadata.get("model")?.decision).toMatchObject({
+    isDue: false,
+    averageRunCostUsd: 7,
+  });
+});
 
 describe("computeTargetIntervalMs", () => {
   it("returns the minimum interval when first-seen is missing", () => {

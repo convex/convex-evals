@@ -17,13 +17,11 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { FetchFunction } from "@ai-sdk/provider-utils";
 import MarkdownIt from "markdown-it";
-import { readFileSync, existsSync } from "fs";
 import {
   type ResolvedModel,
   OPENROUTER_BASE_URL,
   SYSTEM_PROMPT,
 } from "./index.js";
-import { getGuidelines } from "./guidelines.js";
 import {
   isWebResearchExperiment,
   validateExperimentConfiguration,
@@ -32,20 +30,6 @@ import {
   generateWithWebResearch,
   saveWebResearchTrace,
 } from "./webResearch.js";
-
-// ── Guidelines helpers ────────────────────────────────────────────────
-
-function getGuidelinesContent(): string {
-  validateExperimentConfiguration(process.env.EVALS_EXPERIMENT);
-  if (isWebResearchExperiment(process.env.EVALS_EXPERIMENT)) return "";
-  const customPath = process.env.CUSTOM_GUIDELINES_PATH;
-  if (customPath && existsSync(customPath)) {
-    return readFileSync(customPath, "utf-8");
-  }
-  const exp = process.env.EVALS_EXPERIMENT;
-  if (exp === "no_guidelines") return "";
-  return getGuidelines();
-}
 
 // ── AI SDK model construction ────────────────────────────────────────
 
@@ -736,10 +720,7 @@ ${fileExample}`,
 - Ensure your code is clear, efficient, concise, and innovative.
 - Maintain a friendly and approachable tone in any comments or documentation.`);
 
-  const guidelinesContent = getGuidelinesContent();
-  if (guidelinesContent) {
-    sections.push(guidelinesContent);
-  }
+  validateExperimentConfiguration(process.env.EVALS_EXPERIMENT);
 
   if (moduleOnly) {
     sections.push(`# File Structure
@@ -761,9 +742,4 @@ ${fileExample}`,
   );
 
   return sections.join("\n\n") + "\n";
-}
-
-/** Render guidelines for release builds. */
-export function buildReleaseRules(): string {
-  return getGuidelines();
 }

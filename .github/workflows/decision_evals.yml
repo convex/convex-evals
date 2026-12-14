@@ -24,11 +24,6 @@ on:
           - sol61
           - opus55
           - gemini4argon
-      condition:
-        description: Global guideline condition
-        type: choice
-        default: no_guidelines
-        options: [no_guidelines, with_guidelines]
 
 permissions:
   contents: read
@@ -62,14 +57,13 @@ jobs:
           CONVEX_AUTH_TOKEN: ${{ secrets.CONVEX_AUTH_TOKEN }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           DECISION_MODEL: ${{ matrix.model }}
-          DECISION_CONDITION: ${{ inputs.condition }}
           DECISION_OUTPUT: output-decisions-ci
         run: bun run runner/decisions/ci.ts
       - name: Preserve run evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: decision-${{ matrix.model }}-${{ inputs.condition }}
+          name: decision-${{ matrix.model }}-no_guidelines
           path: output-decisions-ci/
           if-no-files-found: warn
           retention-days: 30

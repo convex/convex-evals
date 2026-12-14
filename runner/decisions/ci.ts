@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   )
     throw new Error("Use the decision eval workflow to start inference");
   const condition = process.env.DECISION_CONDITION ?? "no_guidelines";
-  if (condition !== "no_guidelines" && condition !== "with_guidelines")
+  if (condition !== "no_guidelines")
     throw new Error("Invalid decision condition");
   const model = DECISION_CI_MODELS[key as keyof typeof DECISION_CI_MODELS];
   const transport = await decisionTransport(target.url);

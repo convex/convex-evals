@@ -1,12 +1,11 @@
 #!/usr/bin/env bun
 /**
- * Build release: generates Convex coding guidelines/rules files
- * in multiple formats for different AI coding assistants.
+ * Package the decision evidence and keep existing /releases/latest/download
+ * links working for editors that still use the frozen rules.
  */
-import { mkdirSync, writeFileSync } from "fs";
+import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { execFileSync } from "node:child_process";
 import { encode } from "gpt-tokenizer/encoding/cl100k_base";
-import { buildReleaseRules } from "./runner/models/modelCodegen.js";
 import { loadQuestionBanks } from "./runner/decisions/questions.js";
 
 const MDC_FRONTMATTER = `---
@@ -24,7 +23,7 @@ applyTo: "**/*.ts,**/*.tsx,**/*.js,**/*.jsx"
 
 function main(): void {
   mkdirSync("dist", { recursive: true });
-  const rules = buildReleaseRules();
+  const rules = readFileSync("runner/models/guidelines.md", "utf8");
 
   writeFileSync("dist/anthropic_convex_rules.txt", rules);
   writeFileSync("dist/openai_convex_rules.txt", rules);

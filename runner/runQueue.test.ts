@@ -66,7 +66,7 @@ import { InfrastructureError } from ${JSON.stringify(join(repository, "runner/co
 const events = [];
 const unhandled = [];
 process.on("unhandledRejection", (error) => unhandled.push(String(error)));
-const snapshot = () => ({ experiment: process.env.EVALS_EXPERIMENT, guidelines: process.env.CUSTOM_GUIDELINES_PATH });
+const snapshot = () => ({ experiment: process.env.EVALS_EXPERIMENT });
 let releaseFirst, releaseActive, activeStarted;
 const firstGate = new Promise((resolve) => { releaseFirst = resolve; });
 const activeGate = new Promise((resolve) => { releaseActive = resolve; });
@@ -92,7 +92,10 @@ mock.module(${JSON.stringify(join(repository, "runner/benchmark.ts"))}, () => ({
 }));
 mock.module(${JSON.stringify(join(repository, "runner/reporting.ts"))}, () => ({
   ensureModelFromSlug: async () => "fixture-model",
-  startRun: async () => "fixture-run",
+  startRun: async (_model, _evals, _provider, experiment) => {
+    events.push({ kind: "start-run", experiment });
+    return "fixture-run";
+  },
   startEval: async (_run, _path, _category, name) => "fixture-" + name,
   getOrUploadEvalSource: async () => ({ taskContent: null, storageId: null }),
   completeRun: async (_runId, status) => { events.push({ kind: "complete-run", status, ...snapshot() }); return true; },
@@ -102,12 +105,11 @@ mock.module(${JSON.stringify(join(repository, "runner/reporting.ts"))}, () => ({
 }));
 const { runEvalsForModel } = await import(${JSON.stringify(join(repository, "runner/index.ts"))});
 process.env.EVALS_EXPERIMENT = "before-run";
-process.env.CUSTOM_GUIDELINES_PATH = "/before-run";
 let settled = false;
 let caught;
 const run = runEvalsForModel({
   model: { name: "fixture", formattedName: "Fixture", apiKind: "chat" },
-  executionMode: "answer", experiment: "no_guidelines", customGuidelinesPath: "/during-run",
+  executionMode: "answer",
   convexEvalUrl: "fixture-only", convexAuthToken: "fixture-only", tempdir: ${JSON.stringify(root)},
 }).then(() => { settled = true; }, (error) => { settled = true; caught = error; });
 await startedGate;
@@ -145,12 +147,15 @@ writeFileSync(${JSON.stringify(join(root, "result.json"))}, JSON.stringify({ eve
             name?: string;
             settled?: boolean;
             experiment?: string;
-            guidelines?: string;
             status?: { kind: string };
           }[];
           unhandled: string[];
           sameError: boolean;
         };
+        expect(result.events[0]).toMatchObject({
+          kind: "start-run",
+          experiment: "no_guidelines",
+        });
         expect(result.sameError).toBe(true);
         expect(result.unhandled).toEqual([]);
         expect(
@@ -163,20 +168,17 @@ writeFileSync(${JSON.stringify(join(root, "result.json"))}, JSON.stringify({ eve
         ).toMatchObject({
           settled: false,
           experiment: "no_guidelines",
-          guidelines: "/during-run",
         });
         expect(
           result.events.find((event) => event.kind === "active-report"),
         ).toMatchObject({
           experiment: "no_guidelines",
-          guidelines: "/during-run",
         });
         expect(
           result.events.find((event) => event.kind === "complete-run"),
         ).toMatchObject({
           status: { kind: "failed" },
           experiment: "no_guidelines",
-          guidelines: "/during-run",
         });
         expect(
           result.events.findIndex((event) => event.kind === "active-report"),
@@ -186,7 +188,6 @@ writeFileSync(${JSON.stringify(join(root, "result.json"))}, JSON.stringify({ eve
         expect(result.events.at(-1)).toMatchObject({
           kind: "restored",
           experiment: "before-run",
-          guidelines: "/before-run",
         });
         expect(
           result.events.some((event) => event.kind.startsWith("unexpected")),

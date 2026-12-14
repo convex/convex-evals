@@ -368,6 +368,8 @@ describe("renderPrompt", () => {
     try {
       process.env.EVALS_EXPERIMENT = "no_guidelines";
       const baseline = renderPrompt("Build a todo app");
+      delete process.env.EVALS_EXPERIMENT;
+      expect(renderPrompt("Build a todo app")).toBe(baseline);
       process.env.EVALS_EXPERIMENT = "no_guidelines_with_web";
       expect(renderPrompt("Build a todo app")).toBe(baseline);
       process.env.CUSTOM_GUIDELINES_PATH = "any-path.md";

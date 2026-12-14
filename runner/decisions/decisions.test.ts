@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { afterEach, describe, expect, it } from "bun:test";
 import {
   mkdtempSync,
@@ -33,6 +34,7 @@ import {
   type PlannedQuestion,
 } from "./scoring.js";
 import {
+  parseAttemptRecords,
   parseDecisionManifest,
   parseQuestionResults,
   reconcileAttemptJournal,
@@ -619,10 +621,33 @@ describe("scoring and local execution", () => {
   });
   it("refuses offline regrading when a question or provider context changed", async () => {
     const { root, evalDirectory, options } = fixture();
-    const run = await runDecisions(
-      { ...options, condition: "with_guidelines" },
-      { fetcher: mockFetch(() => Response.json(llmResponse())) },
+    await rejects(
+      runDecisions({ ...options, condition: "with_guidelines" }, {
+        fetcher: mockFetch(() => Response.json(llmResponse())),
+      }),
+      /New decision runs require no_guidelines/,
     );
+    const run = await runDecisions(options, {
+      fetcher: mockFetch(() => Response.json(llmResponse())),
+    });
+    // Reconstruct an archived run with the historical prompt.
+    const manifestPath = join(run.directory, "manifest.json");
+    const manifest = parseDecisionManifest(readFileSync(manifestPath, "utf8"));
+    manifest.condition = "with_guidelines";
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+    const plan = buildRunPlan({ ...options, condition: manifest.condition });
+    for (const journal of ["attempt-starts.jsonl", "attempts.jsonl"]) {
+      const path = join(run.directory, journal);
+      const [attempt] = parseAttemptRecords(readFileSync(path, "utf8"));
+      attempt.request = buildProviderRequest(
+        options.config,
+        plan.planned[0].presented,
+        plan.guidelines,
+      );
+      writeFileSync(path, JSON.stringify(attempt) + "\n");
+    }
+    const replay = regradeRun(run.directory, root, join(root, "replay"), "Test");
+    expect(replay.provenance.networkRequests).toBe(0);
     writeFileSync(
       join(root, "runner/models/guidelines.md"),
       "Different supplied context",

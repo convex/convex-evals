@@ -12,6 +12,7 @@ import { join, relative } from "path";
 import { tmpdir } from "os";
 import { createHash } from "crypto";
 import JSZip from "jszip";
+import type { CodingExperiment } from "./experiments.js";
 import { ConvexClient } from "convex/browser";
 import { logInfo } from "./logging.js";
 import { api } from "../evalScores/convex/_generated/api.js";
@@ -71,10 +72,6 @@ function getConvexEvalUrl(): string | undefined {
 function getConvexAuthToken(): string | undefined {
   if (isConvexReportingDisabled()) return undefined;
   return process.env.CONVEX_AUTH_TOKEN;
-}
-
-function getEvalsExperiment(): string | undefined {
-  return process.env.EVALS_EXPERIMENT;
 }
 
 /** Cache for eval source hashes to avoid re-uploading. */
@@ -144,7 +141,7 @@ export async function startRun(
   modelId: string,
   plannedEvals: string[],
   provider: string,
-  experiment?: string,
+  experiment: CodingExperiment,
   benchmarkVersion?: string,
 ): Promise<string | null> {
   if (!getClient() || !getConvexAuthToken()) {
@@ -158,11 +155,7 @@ export async function startRun(
       plannedEvals,
       provider,
       benchmarkVersion,
-      experiment: (experiment ?? getEvalsExperiment()) as
-        | "no_guidelines"
-        | "no_guidelines_with_web"
-        | "agents_md"
-        | undefined,
+      experiment,
     })) ?? null
   );
 }

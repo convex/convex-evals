@@ -321,7 +321,7 @@ test("model's test suite passes", () => {
 
 ### What NOT to include
 
-- Convex implementation details covered by the guidelines (e.g. how to use `internalMutation`, how pagination works internally, how to register crons)
+- Convex implementation details the eval measures (e.g. how to use `internalMutation`, how pagination works internally, how to register crons)
 - Step-by-step implementation instructions (we're testing knowledge, not instruction-following)
 - Import statements or boilerplate
 

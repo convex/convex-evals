@@ -55,7 +55,7 @@ test.each([undefined, "no_guidelines"] as const)(
         DISABLE_CONVEX_REPORTING: "1",
       },
     );
-    expect(env.EVALS_EXPERIMENT).toBe(experiment);
+    expect(env.EVALS_EXPERIMENT).toBe(experiment ?? "no_guidelines");
     expect(env.CLIENT_WEB_TOOLS).toBeUndefined();
     expect(env.DISABLE_CONVEX_REPORTING).toBe("1");
   },

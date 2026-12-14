@@ -51,16 +51,9 @@ Run these four research tracks. Use sub-agents or parallel tool calls where poss
 3. Use WebFetch to retrieve those specific pages.
 4. Extract the correct API patterns, constraints, and best practices. These are ground truth for designing the eval and answer.
 
-### B. Existing Guidelines
+### B. Prompt context
 
-1. Read the relevant sections of `runner/models/guidelines.md` for the concept being tested. It is the source. `runner/models/guidelines.ts` only loads it.
-2. Record:
-   - Which existing guidelines are relevant
-   - What behavior those guidelines would lead a model to produce
-   - Whether the current guidelines would already be expected to make strong models pass
-   - Whether any guideline seems to conflict with what the proposed eval is trying to reward
-3. Do **not** treat this as a reason to block the eval automatically. This is context for design and later calibration.
-4. If an existing guideline appears to directly contradict the proposed eval, **STOP and discuss with the user** before proceeding.
+Check what the runner supplies to the model. Verify that the task gives enough context to judge the intended skill without revealing the answer.
 
 ### C. Existing Eval Patterns
 
@@ -91,7 +84,7 @@ Write the complete TASK.txt content. Follow these principles:
 
 - **Laser-focused** on the concept being tested. Control other variables (keep schema simple, minimize unrelated code).
 - **Explicit** about schema, function names, argument types, return shapes, and which files to create.
-- **Don't over-specify** Convex implementation details that are covered by the guidelines. If a model needs the task to spell out how to use `internalMutation` or how pagination works, that's a meaningful signal, not a task problem.
+- **Don't over-specify** Convex implementation details that the eval measures. If a model needs the task to spell out how to use `internalMutation` or how pagination works, that's a meaningful signal, not a task problem.
 - **Don't under-specify** the problem domain. The model should not need to guess what the feature does, only how to implement it in Convex.
 - **Include schema** as a TypeScript code block when applicable.
 - **Specify edge cases** (empty results, error messages, missing data).
@@ -120,17 +113,6 @@ Describe how the eval will be graded:
 
 Let the user decide before proceeding.
 
-### Guidelines Hypothesis
-
-Summarize the guideline context before implementation:
-
-- Which existing guidelines are relevant to this eval
-- What you would expect guideline-following models to do
-- Whether failures on this eval would likely indicate a model gap, an eval/task problem, or a missing/weak guideline
-- Any existing guideline that might need to be revised if calibration shows an unexpected result
-
-If a new guideline is likely needed, design it **minimal-first**. Every token in the guidelines is sent with every prompt, so bloat costs real money. Start with the smallest guideline that teaches the critical pattern (usually one code example), test it, and only expand if models still fail. Avoid pinning specific dependency versions in guidelines as they age quickly. Prefer "always install the latest version" instead. Follow the guideline rules in AGENTS.md "Authoring New Evals": prove the line helps a specific eval, and prefer improving an existing line over adding one.
-
 ### Push Back
 
 Before presenting the design, critically evaluate it. Warn the user if:
@@ -138,7 +120,7 @@ Before presenting the design, critically evaluate it. Warn the user if:
 - The eval overlaps heavily with an existing eval (should have been caught in Step 1C, but re-check).
 - The task tests too many concepts at once. Each eval should focus on one thing.
 - The task is so explicit that it tells the model exactly how to solve it (e.g. specifying `.withIndex()` calls). We're testing knowledge, not instruction-following.
-- The current guidelines suggest a different approach than the eval is rewarding, or make the expected signal unclear.
+- The version-matched docs suggest a different approach than the eval is rewarding, or make the expected signal unclear.
 - The eval seems too easy (every model will pass) or too hard (no model will pass).
 
 ## Step 3: Implement the Eval
@@ -202,15 +184,13 @@ URL=https://fabulous-panther-525.convex.cloud
 for slug in anthropic/claude-sonnet-5 anthropic/claude-opus-4.8 openai/gpt-5.5 deepseek/deepseek-v4-pro; do
   ID=$(curl -s $URL/api/query -H 'Content-Type: application/json' \
     -d "{\"path\":\"models:getBySlug\",\"args\":{\"slug\":\"$slug\"}}" | jq -r .value._id)
-  for exp in '' ',"experiment":"no_guidelines"'; do
-    printf "%s%s " "$slug" "$exp"
-    curl -s $URL/api/query -H 'Content-Type: application/json' \
-      -d "{\"path\":\"modelScores:getSchedulingStats\",\"args\":{\"modelId\":\"$ID\"$exp}}" | jq .value.averageRunCostUsd
-  done
+  printf "%s " "$slug"
+  curl -s $URL/api/query -H 'Content-Type: application/json' \
+    -d "{\"path\":\"modelScores:getSchedulingStats\",\"args\":{\"modelId\":\"$ID\",\"experiment\":\"no_guidelines\"}}" | jq .value.averageRunCostUsd
 done
 ```
 
-Divide each average by the eval count (`ls -d evals/*/*/ | wc -l`) for a per-eval cost, sum over the models and conditions you'll run, and multiply by the repeats. On 2026-09-29 these four models averaged about $22.60 per default suite and $14 per `no_guidelines` suite over 112 evals, so one eval in both conditions cost about $0.33 per repeat, or $1 for three repeats. Evals with long tasks cost more.
+Divide each average by the eval count (`ls -d evals/*/*/ | wc -l`) for a per-eval cost, sum over the models and conditions you'll run, and multiply by the repeats. Evals with long tasks cost more.
 
 ### Smoke test
 
@@ -230,13 +210,12 @@ If the smoke test fails:
 
 ## Step 5: Run Against Multiple Models
 
-Start with a smaller representative set of models to calibrate difficulty. If the result is unclear, expand to a broader sweep. Use full OpenRouter slugs from `ALL_MODELS` in `runner/models/index.ts`. Run each model in both conditions, default and `EVALS_EXPERIMENT=no_guidelines`. The difference is the guidelines' measured contribution (AGENTS.md). Launch one background process per model:
+Start with a smaller representative set of models to calibrate difficulty. If the result is unclear, expand to a broader sweep. Use full OpenRouter slugs from `ALL_MODELS` in `runner/models/index.ts`. Launch one background process per model:
 
 ```bash
 # Suggested first-pass set
 for m in anthropic/claude-sonnet-5 anthropic/claude-opus-4.8 openai/gpt-5.5 deepseek/deepseek-v4-pro; do
   (
-    DISABLE_CONVEX_REPORTING=1 MODELS=$m TEST_FILTER=<category>/<eval_slug> bun run local:run
     DISABLE_CONVEX_REPORTING=1 EVALS_EXPERIMENT=no_guidelines MODELS=$m TEST_FILTER=<category>/<eval_slug> bun run local:run
   ) > "/tmp/calibrate-${m//\//_}.log" 2>&1 &
 done
@@ -245,7 +224,7 @@ wait
 
 If those results are too noisy or too uniform, expand to a broader sweep across providers and tiers from `ALL_MODELS`. The user can override the list. Any expansion needs a new estimate and approval.
 
-Monitor progress by reading the log files. Each process runs one eval in two conditions, so they should complete in a few minutes.
+Monitor progress by reading the log files.
 
 ### Run-to-run variance
 
@@ -257,29 +236,17 @@ Run each model **at least twice** (ideally three times) to distinguish systemati
 
 ## Step 6: Review Results and Calibrate
 
-Collect pass/fail from all model runs in both conditions and present a summary table:
-
-```
-Model                        default  no_guidelines
----------------------------  -------  -------------
-anthropic/claude-sonnet-5    3/3      1/3
-anthropic/claude-opus-4.8    3/3      2/3
-openai/gpt-5.5               2/3      0/3
-...
-```
+Summarize passes and attempts for each model in a table.
 
 Then assess the results:
 
 - **All pass** - The eval is likely too easy or the task is too explicit. Recommend tightening the task (remove implementation hints) or adding harder edge cases.
-- **All fail** - The eval might be too hard, poorly specified, or testing something not covered by the guidelines. Investigate the failures. Common causes: ambiguous requirements, missing context, concept beyond current model capabilities.
+- **All fail** - The eval might be too hard, poorly specified, or missing context. Investigate the failures. Common causes: ambiguous requirements, missing context, concept beyond current model capabilities.
 - **Mixed results (ideal)** - The eval discriminates between model capabilities. Note whether the pass/fail pattern makes sense given model tiers.
 - **Unexpected pattern** (e.g. only one provider's models fail) - Might indicate a provider-specific quirk rather than a meaningful eval. Investigate before keeping.
 
-Then explicitly ask: is this primarily an **eval/task gap**, a **model gap**, or a **guideline gap**?
-
 - **Eval/task gap** - The task is ambiguous, over-specified, under-specified, or the grader is not testing the right thing. Fix the eval first.
 - **Model gap** - The task is sound, the grading is sound, and failures are what we would expect. Keep the eval.
-- **Guideline gap** - The failures suggest there should be a guideline that helps here, or an existing guideline is weak/confusing/contradictory. If default and `no_guidelines` match, the current guidelines aren't moving this eval. After the eval is settled, recommend a change to `runner/models/guidelines.md` that follows AGENTS.md, then a regression check with the `validate-guidelines` skill filtered to this eval's category. That run needs its own cost estimate and approval.
 
 ### Debugging failures
 
@@ -298,7 +265,6 @@ This is essential for distinguishing "model wrote bad code" from "model's code i
 
 - [ ] Concept and category confirmed with user
 - [ ] Convex docs consulted for the feature being tested
-- [ ] Relevant existing guidelines checked, with expected implications noted
 - [ ] No significant overlap with existing evals (or overlap discussed with user)
 - [ ] "Why this matters" written
 - [ ] TASK.txt reviewed and approved by user before any files were created
@@ -310,6 +276,6 @@ This is essential for distinguishing "model wrote bad code" from "model's code i
 - [ ] Eval recorded in `decision-bank.json`, coverage hash and README counts updated, coding identity re-pinned
 - [ ] Smoke test passes for at least one model
 - [ ] Cost estimate approved before any model run
-- [ ] Calibrated on a representative set of models in both conditions, expanded if needed
-- [ ] Results reviewed, including eval gap vs model gap vs guideline gap
+- [ ] Calibrated on a representative set of models, expanded if needed
+- [ ] Results reviewed, including eval gap vs model gap
 - [ ] Difficulty is appropriate

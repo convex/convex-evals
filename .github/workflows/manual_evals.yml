@@ -10,16 +10,8 @@ on:
         description: "Regex to filter evals (e.g. '000-fundamentals', '000-fundamentals/000'). Filtered runs are pilots and do not report to production"
         required: false
         default: ""
-      run_guidelines:
-        description: "Run the default guidelines experiment"
-        required: false
-        default: "true"
-        type: choice
-        options:
-          - "true"
-          - "false"
       run_no_guidelines:
-        description: "Also run the no_guidelines experiment"
+        description: "Run the baseline without web access"
         required: false
         default: "true"
         type: choice
@@ -84,8 +76,11 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Create temp directory
-        run: mkdir -p /tmp/convex-evals
+      - name: Check selected conditions
+        if: inputs.run_no_guidelines != 'true' && inputs.run_no_guidelines_with_web != 'true'
+        run: |
+          echo "::error::Select the baseline, web access, or both."
+          exit 1
 
       - name: Disable reporting on branch pilots
         if: github.ref != 'refs/heads/main'
@@ -99,12 +94,6 @@ jobs:
         run: |
           printf 'CONVEX_EVAL_URL=%s\n' "$CONVEX_EVAL_URL" >> "$GITHUB_ENV"
           printf 'CONVEX_AUTH_TOKEN=%s\n' "$CONVEX_AUTH_TOKEN" >> "$GITHUB_ENV"
-
-      - name: Run evaluations
-        if: ${{ inputs.run_guidelines == 'true' }}
-        env:
-          OUTPUT_TEMPDIR: /tmp/convex-evals
-        run: bun run runner/index.ts
 
       - name: Run evaluations (no_guidelines experiment)
         if: ${{ inputs.run_no_guidelines == 'true' }}

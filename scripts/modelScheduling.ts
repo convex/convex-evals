@@ -104,6 +104,7 @@ export async function loadSchedulingMetadata(
         ? Promise.resolve(null)
         : client.query(api.modelScores.getSchedulingStats, {
             modelId: modelDoc._id,
+            experiment: "no_guidelines",
           }),
     ),
   );

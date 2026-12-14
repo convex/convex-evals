@@ -1,24 +1,10 @@
-import { describe, it, expect } from "bun:test";
-import { getGuidelines } from "./models/guidelines.js";
+import { expect, it } from "bun:test";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 
-describe("guidelines", () => {
-  it("loads non-empty guidelines from markdown file", () => {
-    const md = getGuidelines();
-    expect(md.length).toBeGreaterThan(500);
-  });
-
-  it("contains known top-level sections", () => {
-    const md = getGuidelines();
-    expect(md).toContain("## Function guidelines");
-    expect(md).toContain("## Schema guidelines");
-    expect(md).toContain("## Query guidelines");
-    expect(md).toContain("## Mutation guidelines");
-    expect(md).toContain("## Action guidelines");
-  });
-
-  it("contains code examples", () => {
-    const md = getGuidelines();
-    expect(md).toContain("```typescript");
-    expect(md).toContain("```ts");
-  });
+it("preserves the legacy download and both benchmark identities", () => {
+  const bytes = readFileSync(new URL("./models/guidelines.md", import.meta.url));
+  expect(createHash("sha256").update(bytes).digest("hex")).toBe(
+    "b6b776e9d4dacfe8da23a58c9d11ab9cc9c505891c8f6b9fa9cdc69e4266ac37",
+  );
 });

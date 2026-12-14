@@ -78,9 +78,6 @@ jobs:
       - name: Lint
         run: bun run lint
 
-      - name: Check guidelines formatting
-        run: bun run format-check:guidelines
-
   visualizer-build:
     name: Visualizer Build
     runs-on: ubuntu-latest

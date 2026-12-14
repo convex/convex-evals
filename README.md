@@ -19,7 +19,10 @@ Detailed results from production runs can be visualized at [convex-evals.netlify
 
 ![Visualizer Screenshot](docs/assets/visualizer.png)
 
-We use these evals to tune our [Convex Guidelines](https://docs.convex.dev/ai/), which greatly improve model performance writing Convex code and decrease hallucinations.
+Coding evals run without supplied guidelines, with or without web access.
+[With Guidelines](https://www.convex.dev/evals/coding/with-guidelines) shows
+historical scores. Agents building Convex apps can read the
+[docs shipped with the installed package](https://docs.convex.dev/ai/overview).
 
 ## Decision models
 
@@ -219,7 +222,7 @@ Each eval should make one specific claim about a Convex capability. State that c
 
 Be explicit about product requirements, interfaces, edge cases, and relevant scale. Withholding API mechanics can be intentional; leaving product behavior ambiguous is a separate issue. Record what a pass does **not** establish, such as spontaneous API selection, complete pagination, or production-scale correctness.
 
-Review the actual task and context sent to the model, including the experiment, SDK version, and available tools. `no_guidelines` omits the guidelines and research tools, and scoring does not give the model a code-repair loop. Guideline coverage alone is not sufficient evidence of model fault. A wrong answer, an ambiguous task, and a grader defect can coexist.
+Review the actual task and context sent to the model, including the experiment, SDK version, and available tools. `no_guidelines` omits the guidelines and research tools, and scoring does not give the model a code-repair loop. A wrong answer, an ambiguous task, and a grader defect can coexist.
 
 Before changing a score, separate those three questions: is the requested capability worth measuring, does the prompt support the graded requirement, and does the grader distinguish correct from incorrect implementations? If a prompt change makes an implicit choice explicit, record the changed measurement; do not reinterpret historical scores under the new contract.
 
@@ -234,9 +237,9 @@ Before changing a score, separate those three questions: is the requested capabi
    - Expected return type/structure
    - Any specific behaviors or edge cases to handle
 
-3. **Scope the context** - describe the feature and its domain constraints. Omit API mechanics only when recalling or selecting them is the intended measurement. Do not assume guidelines are present in every experiment.
+3. **Scope the context** - describe the feature and its domain constraints. Omit API mechanics only when recalling or selecting them is the intended measurement. Include any context the model needs beyond the skill being tested.
 
-4. **Implementation constraints** - specify what files to create, what NOT to do, and any performance considerations that aren't obvious from the guidelines.
+4. **Implementation constraints** - specify what files to create, what NOT to do, and any required performance constraints.
 
 ### Common pitfalls
 
@@ -325,13 +328,12 @@ createAIGraderTest(import.meta.url);
 createAIGraderTest(import.meta.url, "AI grader assessment", 60000);
 ```
 
-## Generating guidelines
+## Legacy downloads
 
-```bash
-bun run build:release
-```
-
-This will generate guideline files in the `dist/` directory for various AI coding assistants.
+`bun run build:release` packages the decision evidence. It also copies the
+frozen rules into the original download formats for existing editor links.
+Both benchmark versions include these bytes. Offline regrading can reconstruct
+the old prompts, but new runs never send the file to a model.
 
 ## Listing models
 
@@ -354,8 +356,8 @@ The periodic workflow uses the same scheduling policy before it actually queues 
 - if we have never run a model before, it is due immediately
 - otherwise we look at the model's stored OpenRouter first-seen timestamp
 - the target interval starts at `24h`, grows with model age, hits about `30d` at one year old, and approaches `60d` for very old models
-- the due check uses the latest default-experiment attempt, but an attempt from before the current coding benchmark was minted doesn't count (unless it was backfilled into that version), so after a mint every model is due once and the new version fills up on the next pass
-- failed attempts preserve the scheduling cooldown, while `no_guidelines` runs do not delay the next default run
+- the due check uses the latest `no_guidelines` attempt, but an attempt from before the current coding benchmark was minted doesn't count (unless it was backfilled into that version), so after a mint every model is due once and the new version fills up on the next pass
+- failed attempts preserve the scheduling cooldown, while web runs do not delay the next baseline run
 
 The OpenRouter-derived selectors also do a lightweight preflight check so obviously dead models are skipped before entering the matrix.
 
