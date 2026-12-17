@@ -17,7 +17,7 @@ const runOptionsSchema = z.object({
   output: z.string(),
   provider: z.literal("openrouter"),
   model: z.string(),
-  condition: z.enum(["no_guidelines", "with_guidelines"]),
+  condition: z.literal("no_guidelines"),
   reasoning: z.enum(["low", "medium", "high"]),
   filter: z.string().optional(),
   envFile: z.string().optional(),
@@ -113,8 +113,8 @@ for (const command of ["run", "dry-run"] as const) {
       "convex-choice-pilot-v1",
     )
     .addOption(
-      new Option("--condition <condition>", "Global guideline condition")
-        .choices(["no_guidelines", "with_guidelines"])
+      new Option("--condition <condition>", "Decision benchmark condition")
+        .choices(["no_guidelines"])
         .default("no_guidelines"),
     )
     .addOption(

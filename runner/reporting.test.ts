@@ -75,7 +75,7 @@ describe("filtered run reporting", () => {
     process.env.CONVEX_EVAL_URL = "https://filtered-run.invalid";
     process.env.CONVEX_AUTH_TOKEN = "fixture";
     try {
-      expect(await startRun("model", ["000-fundamentals/000"], "openrouter"))
+      expect(await startRun("model", ["000-fundamentals/000"], "openrouter", "no_guidelines"))
         .toBeNull();
       const lines = log.mock.calls.map((call) => String(call.join(" ")));
       expect(

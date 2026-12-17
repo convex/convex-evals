@@ -11,11 +11,10 @@
  *   TEST_FILTER      - regex to filter evals by "category/name"; disables
  *                      Convex reporting so partial runs are never recorded
  *   OUTPUT_TEMPDIR   - output directory (default: OS temp dir)
- *   EVALS_EXPERIMENT - experiment name (e.g. "no_guidelines")
+ *   EVALS_EXPERIMENT - experiment name (default: "no_guidelines")
  *   EVALS_EXECUTION_MODE - "generate" (default) or "answer"
  *   CONVEX_EVAL_URL  - Convex deployment URL (e.g. "https://xxx.convex.cloud")
  *   CONVEX_AUTH_TOKEN - auth token for the Convex backend
- *   CUSTOM_GUIDELINES_PATH - path to custom guidelines markdown file
  */
 import { validateClientWebRun } from "./models/clientWebResearch";
 import { readdirSync, readFileSync, existsSync } from "fs";
@@ -47,6 +46,7 @@ import { convexScorer, getEvalPipeline, walkAnswer } from "./scorer.js";
 import { InfrastructureError } from "./convexBackend.js";
 import {
   isWebResearchExperiment,
+  BASELINE_EXPERIMENT,
   validateExperimentConfiguration,
 } from "./experiments.js";
 import { WebResearchProviderError } from "./models/webResearch.js";
@@ -79,8 +79,7 @@ config(); // Load .env
 
 /**
  * Configuration for a single eval run. Can be constructed from env vars
- * (via `configFromEnv()`) or programmatically for use by scripts like
- * the ablation runner.
+ * (via `configFromEnv()`) or by a caller such as answer validation.
  */
 export interface RunConfig {
   model: ResolvedModel;
@@ -88,7 +87,6 @@ export interface RunConfig {
   tempdir: string;
   testFilter?: RegExp;
   executionMode?: ExecutionMode;
-  customGuidelinesPath?: string;
   convexEvalUrl?: string;
   convexAuthToken?: string;
   experiment?: string;
@@ -258,7 +256,6 @@ async function main(): Promise<void> {
   const shared: SharedRunOptions = {
     tempdir: td,
     testFilter: tf,
-    customGuidelinesPath: process.env.CUSTOM_GUIDELINES_PATH,
     convexEvalUrl: process.env.CONVEX_EVAL_URL,
     convexAuthToken: process.env.CONVEX_AUTH_TOKEN,
     experiment: process.env.EVALS_EXPERIMENT,
@@ -290,9 +287,6 @@ async function main(): Promise<void> {
 
 /**
  * Run all evals for a single model and return per-eval results.
- *
- * Can be called programmatically (e.g. from the ablation runner) or
- * via the CLI entrypoint above.
  */
 export async function runEvalsForModel(
   config: RunConfig,
@@ -300,13 +294,10 @@ export async function runEvalsForModel(
     openRouterFirstSeenAt?: number;
   },
 ): Promise<EvalIndividualResult[]> {
-  validateExperimentConfiguration(config.experiment);
-  validateWebResearchRun(config.experiment);
-  if (isWebResearchExperiment(config.experiment)) {
-    if (config.customGuidelinesPath)
-      throw new Error(
-        "no_guidelines_with_web does not allow custom guidelines.",
-      );
+  const experiment = config.experiment ?? BASELINE_EXPERIMENT;
+  validateExperimentConfiguration(experiment);
+  validateWebResearchRun(experiment);
+  if (isWebResearchExperiment(experiment)) {
     if (config.executionMode === "answer")
       throw new Error(
         "no_guidelines_with_web requires model generation, not answer validation.",
@@ -323,22 +314,8 @@ export async function runEvalsForModel(
   } = config;
   const modelDisplayName = model.formattedName;
 
-  // Set CUSTOM_GUIDELINES_PATH so getGuidelinesContent() in modelCodegen
-  // picks it up. We restore it afterwards to avoid cross-run leakage.
-  const prevGuidelinesPath = process.env.CUSTOM_GUIDELINES_PATH;
-  if (config.customGuidelinesPath) {
-    process.env.CUSTOM_GUIDELINES_PATH = config.customGuidelinesPath;
-  } else {
-    delete process.env.CUSTOM_GUIDELINES_PATH;
-  }
-
-  // Similarly for EVALS_EXPERIMENT
   const prevExperiment = process.env.EVALS_EXPERIMENT;
-  if (config.experiment) {
-    process.env.EVALS_EXPERIMENT = config.experiment;
-  } else {
-    delete process.env.EVALS_EXPERIMENT;
-  }
+  process.env.EVALS_EXPERIMENT = experiment;
 
   try {
     const evalPaths = discoverEvals();
@@ -373,7 +350,7 @@ export async function runEvalsForModel(
           modelId,
           plannedEvals,
           provider,
-          config.experiment,
+          experiment,
           benchmark.version,
         );
         if (runId) {
@@ -570,12 +547,6 @@ export async function runEvalsForModel(
 
     return allResults;
   } finally {
-    // Restore env vars
-    if (prevGuidelinesPath !== undefined) {
-      process.env.CUSTOM_GUIDELINES_PATH = prevGuidelinesPath;
-    } else {
-      delete process.env.CUSTOM_GUIDELINES_PATH;
-    }
     if (prevExperiment !== undefined) {
       process.env.EVALS_EXPERIMENT = prevExperiment;
     } else {

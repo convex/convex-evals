@@ -183,6 +183,9 @@ export async function runDecisions(
   dependencies: ProviderDependencies = {},
   hooks?: DecisionRunHooks,
 ) {
+  // Offline regrading still reconstructs historical prompts via buildRunPlan.
+  if (options.condition !== "no_guidelines")
+    throw new Error("New decision runs require no_guidelines");
   if (options.dryRun && hooks)
     throw new Error("Dry runs cannot report hosted results");
   const plan = buildRunPlan(options);

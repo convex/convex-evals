@@ -17,7 +17,7 @@ Use the plain slug, e.g. `anthropic/claude-sonnet-5.5`, not a `:batch` variant o
 
 ## 2. Add it to the lists
 
-`ALL_MODELS` is the curated list. It feeds the periodic schedule, the curated cohort of the next benchmark mint, and the ablation and guideline-validation scripts.
+`ALL_MODELS` is the curated list. It feeds the periodic schedule and the curated cohort of the next benchmark mint.
 
 - `runner/models/index.ts`: add the slug to `ALL_MODELS` next to its family. Entries are plain strings. Keep older siblings unless the maintainer says to drop them.
 - `runner/models.test.ts`: add `expect(ALL_MODELS).toContain("<slug>");` to "contains the current curated models".
@@ -89,18 +89,18 @@ State a dollar estimate and get approval first. Take per-run averages for a mode
 URL=https://fabulous-panther-525.convex.cloud
 ID=$(curl -s $URL/api/query -H 'Content-Type: application/json' \
   -d '{"path":"models:getBySlug","args":{"slug":"anthropic/claude-sonnet-5"}}' | jq -r .value._id)
-for exp in '' ',"experiment":"no_guidelines"' ',"experiment":"no_guidelines_with_web"'; do
+for exp in ',"experiment":"no_guidelines"' ',"experiment":"no_guidelines_with_web"'; do
   curl -s $URL/api/query -H 'Content-Type: application/json' \
     -d "{\"path\":\"modelScores:getSchedulingStats\",\"args\":{\"modelId\":\"$ID\"$exp}}" | jq .value.averageRunCostUsd
 done
 ```
 
-That prints the default, no_guidelines and no_guidelines_with_web averages. Web costs include Exa charges. One dispatch runs all three conditions, so it costs the sum. Sonnet 5 on 2026-09-29: $4.17 + $1.82 + $2.55 = $8.54 per dispatch. Scale by the new model's token price if it differs from the one you looked up.
+Add the baseline and web averages for the estimated cost of one dispatch. Web costs include Exa charges. Scale by the new model's token price if needed.
 
 Then dispatch once:
 
 ```bash
-gh workflow run manual_evals.yml --ref main -f models=<slug> -f run_guidelines=true -f run_no_guidelines=true -f run_no_guidelines_with_web=true
+gh workflow run manual_evals.yml --ref main -f models=<slug> -f run_no_guidelines=true -f run_no_guidelines_with_web=true
 ```
 
 - Web runs fail unless the repo variable `ENABLE_CLIENT_WEB_PRODUCTION` is `true` (`gh variable list`). The workflow supplies `EXA_API_KEY` and `CLIENT_WEB_TOOLS=1`.
@@ -120,7 +120,7 @@ Each job stops at $5 of known cost, which isn't a hard cap when a provider omits
 gh workflow run decision_evals.yml --ref main -f model=<key>
 ```
 
-Always pass `model`. Its default, `none`, makes no calls; `all` runs the whole decision cohort. `condition` defaults to `no_guidelines`, the only condition used so far.
+Always pass `model`. Its default, `none`, makes no calls; `all` runs the whole decision cohort. Decision runs use `no_guidelines`.
 
 ## 8. Check the periodic schedule
 

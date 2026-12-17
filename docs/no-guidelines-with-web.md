@@ -71,14 +71,14 @@ report to any deployment, including development.
 
 The repository variable `ENABLE_NO_GUIDELINES_WITH_WEB` has been `true` since
 2026-09-16. While it is set, the periodic workflow runs the selected models under
-default, `no_guidelines`, and `no_guidelines_with_web` conditions. It skips only
+`no_guidelines` and `no_guidelines_with_web` conditions. It skips only
 the web condition for models in `PERIODIC_WEB_EXCLUDED_MODELS`. Each
 model/condition has its own job and 120-minute timeout; the matrix retains the
 four-job concurrency limit. Clearing the variable stops future scheduled web runs
-without affecting the baselines.
+without affecting the baseline.
 
 The manual workflow also has a `run_no_guidelines_with_web` input, disabled by
-default. It can run this condition alone by disabling its two baseline inputs.
+default. It can run this condition alone by setting `run_no_guidelines` to `false`.
 Reporting remains restricted to GitHub Actions on `main`.
 
 Both workflows upload the web condition's `research/` directory as an Actions

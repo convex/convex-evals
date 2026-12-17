@@ -7,7 +7,7 @@
  *
  * Usage:
  *   bun run scripts/listPeriodicModels.ts --format json [--output-file <path>]
- *     [--experiments '["default","no_guidelines"]']
+ *     [--experiments '["no_guidelines","no_guidelines_with_web"]']
  *
  * With --experiments, the output is a GitHub Actions matrix of model and
  * experiment pairs instead of a model list.
@@ -229,6 +229,10 @@ export function buildPeriodicMatrix(
     PERIODIC_WEB_EXCLUDED_MODELS,
   ),
 ): PeriodicMatrixEntry[] {
+  for (const experiment of experiments) {
+    if (experiment !== "no_guidelines" && experiment !== "no_guidelines_with_web")
+      throw new Error(`Unsupported periodic experiment: ${experiment}`);
+  }
   return models.flatMap((model) =>
     experiments
       .filter(

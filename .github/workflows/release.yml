@@ -31,9 +31,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Check guidelines formatting
-        run: bun run format-check:guidelines
-
       - name: Verify accepted decision bank and archived evidence
         run: |
           bun run decisions validate

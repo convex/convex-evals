@@ -139,6 +139,9 @@ describe("experiment validation before starting a run", () => {
   );
 
   it.each([
+    ["default", "Unsupported EVALS_EXPERIMENT"],
+    ["agents_md", "Unsupported EVALS_EXPERIMENT"],
+    ["with_guidelines", "Unsupported EVALS_EXPERIMENT"],
     ["web_search", "Unsupported EVALS_EXPERIMENT"],
     ["web_search_no_guidelines", "Unsupported EVALS_EXPERIMENT"],
   ])(

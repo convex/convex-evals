@@ -10,7 +10,6 @@
   bun run typecheck
   bun run test
   bun run lint
-  bun run format-check:guidelines
   bun run decisions validate && node verification/decisions/verify.mjs
   bunx vitest run grader/pollUntil.test.ts
   cd visualizer && bun run test && bun run build
@@ -20,7 +19,6 @@
 
 - Before any paid model run, local or workflow, state the estimated dollar cost and get Mike's approval. Estimate it from per-run averages with the cost-lookup snippet in `.cursor/skills/add-model/SKILL.md` (step 6).
 - Local runs must set `MODELS` (or `-m` for `bun run evals run`). Without it the runner runs every model in `ALL_MODELS` (`DEFAULT_MODEL_NAMES` in `runner/index.ts`), about $87 per full pass as of 2026-09-29.
-- Validate Guideline Changes (`validate_guidelines.yml`) is manual dispatch only. It runs two full suites (before and after) for each of its four default models, about $45 unfiltered as of 2026-09-29, so it needs an estimate and approval like any paid run.
 - When starting a batch of workflow runs, dispatch one first and check it before dispatching the rest. For untested models, dispatch `manual_evals.yml` with `-f max_concurrency=2` or lower.
 - Never enable or disable workflows, or change repo variables, secrets or branch settings, without asking Mike. An agent disabled Periodic Evaluations on 2026-09-16 and it stayed off for 13 days.
 
@@ -39,7 +37,13 @@ Task playbooks live in `.cursor/skills/<name>/SKILL.md`. Read the matching one b
 - `add-eval`: use when the user wants to add a new eval, test a new Convex concept, or expand eval coverage.
 - `analyze-eval`: use when the user shares a visualizer URL for a specific eval, asks about a specific failing eval, or references an eval ID.
 - `analyze-run`: use when the user asks to analyze an entire run, review all its failures, or understand why a model scored poorly.
-- `validate-guidelines`: use when proposing or reviewing changes to `runner/models/guidelines.md`, or when the user asks to validate guidelines.
+
+## Current experiments
+
+Coding runs default to `no_guidelines`. Only `no_guidelines_with_web` adds tools.
+Decision runs use `no_guidelines`. The old file in `runner/models/guidelines.md`
+is frozen for downloads, benchmark hashes and offline replay. Keep it byte-for-byte
+identical. A missing experiment in historical results means With Guidelines.
 
 ## Web experiment direction
 
@@ -83,8 +87,8 @@ MODELS=openai/gpt-5.2-codex TEST_FILTER=000-fundamentals bun run local:run
 # Run multiple specific evals (TEST_FILTER is a regex):
 MODELS=openai/gpt-5.2-codex TEST_FILTER="003-crons|012-index_and_filter|000-use_query" bun run local:run
 
-# Run with a different experiment:
-EVALS_EXPERIMENT=no_guidelines MODELS=openai/gpt-5 TEST_FILTER=000-fundamentals/000 bun run local:run
+# Run with web access:
+bun run evals run -e no_guidelines_with_web -m openai/gpt-5
 ```
 
 The `local:run` script is just `bun run runner/index.ts`. The convenience aliases `local:run:fundamentals` and `local:run:one` in package.json show the pattern.
@@ -216,17 +220,13 @@ When investigating a model's performance or deciding whether to adjust eval requ
 
 Conventions established during the 2026-07 eval-roadmap work (waves tracked in GitHub issues):
 
-- When a guideline recommends a component, describe its capability SHAPE (e.g. aggregates: counts/sums/ranks/offsets over many rows), never the eval's application domain - a guideline mentioning "leaderboard" is overfit to the eval that motivated it. Generalize or enumerate use-cases; then rerun the ablation to prove the generalized wording still lands.
-- In guidelines, prefer concrete instances over placeholder syntax: `components.myName.index.myFunction` landed where `components.<name>.<module>.<function>` did not (verified by model runs).
-- When investigating what models actually do (component choice, pattern use), run BOTH conditions: default and `EVALS_EXPERIMENT=no_guidelines`. The delta is the guideline's measured contribution; identical behavior in both conditions means the guideline line is not earning its tokens.
 - Coverage standard per covered component: at least 3 selection scenarios (distinct capability shapes/domains) and at least 1 usage eval (API docs in task, full pipeline).
 - SELECTION evals use the static pipeline: ship an `eval.json` with `{ "pipeline": "static" }` and a grader that only parses the generated files (import from `grader/outputDir`, not `grader/index` - no backend env exists). This grades what the model CHOSE, deliberately tolerant of syntax errors and stale versions; the paired usage eval grades correctness with full pipeline + docs in its task.
-- Component-specific API reference (constructor options, method signatures) never goes in the global guidelines - it goes in the eval's TASK.txt as a minimal reference excerpt, simulating an agent that fetched the component's docs. Guidelines carry only generic platform knowledge (mounting, local-component authoring, subtransaction semantics).
-- Guidelines are paid for twice: they steer graded models here AND get pulled into every user's project context. Add a guideline line ONLY when it demonstrably helps models pass a specific eval (use `ablation:generate`/`ablation:run` to prove it), keep it as terse as possible, and prefer improving an existing line over adding a new one. Never add guidelines speculatively.
+- For component usage tasks, put a minimal reference excerpt in `TASK.txt` to simulate an agent that fetched the component docs.
 - Component evals come in two kinds: USAGE evals name the component and test correct wiring (pin exact versions); SELECTION evals state only the product requirement and test that the model chooses the component over hand-rolling (no version pins possible - grade version-agnostically via behavior and scan bans).
 - Every eval issue and PR must include a "Why this matters" section: what Convex-specific knowledge is being measured and what silently breaks in production when a model lacks it. If you cannot articulate the why, the eval is probably testing trivia.
 - One concept per eval. If a task needs auth AND concurrency AND error shapes, split it - see the README's eval-writing rules.
-- Do NOT put `returns:` validators in reference answers unless the task explicitly tests them (only `000-fundamentals/009-returns_validator` and `002-queries/018-pagination_returns_validator`). Answers are likely training data and the guidelines deliberately mandate only argument validators.
+- Do NOT put `returns:` validators in reference answers unless the task explicitly tests them (only `000-fundamentals/009-returns_validator` and `002-queries/018-pagination_returns_validator`). Answers are likely training data.
 - Graders must be returns-neutral: use `compareFunctionSpec(skip, { ignoreReturns: true })`, plus `publicOnly: true` when the task does not dictate internal function names/modules.
 - Never use fixed sleeps for scheduled work in graders - use `pollUntil` from `grader/pollUntil.ts`, and give slow poll-based tests explicit vitest timeouts (the scorer's vitest budget must exceed the summed per-test timeouts of the slowest grader; see `runner/scorer.ts` TIMEOUTS).
 - AST/source checks must be precise: tie checks to the consumed call chain (not "identifier appears somewhere"), resolve named constants anywhere in the file, and scope wall-clock/scan bans to what the task actually forbids. Behavioral tests should defeat cheats where possible (multi-cutoff, crowd-out, inverted-input patterns) before reaching for AST checks.

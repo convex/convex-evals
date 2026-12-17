@@ -39,9 +39,9 @@ jobs:
           ENABLE_WEB: ${{ vars.ENABLE_NO_GUIDELINES_WITH_WEB }}
         run: |
           if [ "$ENABLE_WEB" = "true" ]; then
-            echo 'experiments=["default","no_guidelines","no_guidelines_with_web"]' >> "$GITHUB_OUTPUT"
+            echo 'experiments=["no_guidelines","no_guidelines_with_web"]' >> "$GITHUB_OUTPUT"
           else
-            echo 'experiments=["default","no_guidelines"]' >> "$GITHUB_OUTPUT"
+            echo 'experiments=["no_guidelines"]' >> "$GITHUB_OUTPUT"
           fi
       - id: set-models
         env:
@@ -112,17 +112,11 @@ jobs:
       - name: Run evaluations
         env:
           OUTPUT_TEMPDIR: /tmp/convex-evals
-          EVAL_CONDITION: ${{ matrix.experiment }}
+          EVALS_EXPERIMENT: ${{ matrix.experiment }}
           ENABLE_CLIENT_WEB_PRODUCTION: ${{ vars.ENABLE_CLIENT_WEB_PRODUCTION }}
           EXA_API_KEY: ${{ matrix.experiment == 'no_guidelines_with_web' && secrets.EXA_API_KEY || '' }}
         run: |
-          # An empty experiment string is not a valid stored experiment label.
-          if [ "$EVAL_CONDITION" = "default" ]; then
-            unset EVALS_EXPERIMENT
-          else
-            export EVALS_EXPERIMENT="$EVAL_CONDITION"
-          fi
-          if [ "$EVAL_CONDITION" = "no_guidelines_with_web" ]; then
+          if [ "$EVALS_EXPERIMENT" = "no_guidelines_with_web" ]; then
             export CLIENT_WEB_TOOLS=1
           fi
           bun run runner/index.ts

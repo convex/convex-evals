@@ -65,7 +65,6 @@ async function main(): Promise<void> {
   await runAnswerValidation({
     tempdir,
     testFilter,
-    customGuidelinesPath: process.env.CUSTOM_GUIDELINES_PATH,
     convexEvalUrl: process.env.CONVEX_EVAL_URL,
     convexAuthToken: process.env.CONVEX_AUTH_TOKEN,
     experiment: process.env.EVALS_EXPERIMENT,
