@@ -1,68 +1,43 @@
+# Branch-only test of a bundled-docs condition. Never merge this file: on this
+# branch it replaces Manual Model Evaluations so the test can be dispatched.
 name: Manual Model Evaluations
 
 on:
   workflow_dispatch:
     inputs:
       models:
-        description: "Comma-separated model names to evaluate"
+        description: "One model slug from scripts/npmDocsTest.ts"
         required: true
       test_filter:
-        description: "Regex to filter evals (e.g. '000-fundamentals', '000-fundamentals/000'). Filtered runs are pilots and do not report to production"
-        required: false
-        default: ""
-      run_no_guidelines:
-        description: "Run the baseline without web access"
-        required: false
-        default: "true"
-        type: choice
-        options:
-          - "true"
-          - "false"
-      run_no_guidelines_with_web:
-        description: "Run no_guidelines_with_web (Exa search and fetch)"
-        required: false
-        default: "false"
-        type: choice
-        options:
-          - "true"
-          - "false"
-      max_concurrency:
-        description: "Maximum concurrent model requests per runner"
-        required: false
-        default: "4"
-        type: choice
-        options:
-          - "1"
-          - "2"
-          - "4"
+        description: "pilot (2 tasks) or full (124 tasks)"
+        required: true
+        default: "pilot"
 
 permissions:
   contents: read
 
 jobs:
-  run-evals:
+  docs-test:
+    if: >-
+      github.ref == 'refs/heads/mikecann/npm-docs-152-test' &&
+      (inputs.test_filter == 'pilot' || inputs.test_filter == 'full') &&
+      github.run_attempt == 1
     runs-on: ubuntu-latest
-    # Full web suites at concurrency 1 can exceed two hours with provider retries.
-    # Keep per-eval limits unchanged; allow the complete suite to finish.
-    timeout-minutes: 240
-
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: ${{ fromJSON(inputs.test_filter == 'pilot' && '[0]' || '[0,1,2,3]') }}
     env:
       ENVIRONMENT: ci
-      GITHUB_TOKEN: ${{ github.token }}
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-      OPENROUTER_CONCURRENCY: ${{ inputs.max_concurrency }}
-      # Set here, not in a run script or $GITHUB_ENV, so input text is never
-      # parsed as shell or as extra environment variables.
+      DISABLE_CONVEX_REPORTING: "1"
       MODELS: ${{ inputs.models }}
-      TEST_FILTER: ${{ inputs.test_filter }}
-
+      SELECTION: ${{ inputs.test_filter }}
+      SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          # Model-written code runs in this job, and nothing here needs git
-          # credentials after checkout, so keep the job token out of
-          # .git/config. This removes one copy only: GITHUB_TOKEN is still in
-          # the job env because the runner uses it for GitHub API calls.
           persist-credentials: false
 
       - name: Set up Node.js
@@ -76,47 +51,35 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Check selected conditions
-        if: inputs.run_no_guidelines != 'true' && inputs.run_no_guidelines_with_web != 'true'
+      - name: Unpack the published docs and component READMEs
         run: |
-          echo "::error::Select the baseline, web access, or both."
-          exit 1
+          scripts/npm-docs-test/fetch.sh "$RUNNER_TEMP/project"
+          echo "NPM_PACKAGE=$RUNNER_TEMP/project/node_modules/convex" >> "$GITHUB_ENV"
+          echo "AUDIT_DIR=$RUNNER_TEMP/docs-test" >> "$GITHUB_ENV"
 
-      - name: Disable reporting on branch pilots
-        if: github.ref != 'refs/heads/main'
-        run: echo "DISABLE_CONVEX_REPORTING=1" >> "$GITHUB_ENV"
+      - name: Verify task and prompt inventory
+        run: bun scripts/npmDocsTest.ts plan
 
-      - name: Set main-branch-only environment variables
-        if: github.ref == 'refs/heads/main'
+      - name: Cache the local backend
         env:
-          CONVEX_EVAL_URL: ${{ secrets.CONVEX_EVAL_URL }}
-          CONVEX_AUTH_TOKEN: ${{ secrets.CONVEX_AUTH_TOKEN }}
-        run: |
-          printf 'CONVEX_EVAL_URL=%s\n' "$CONVEX_EVAL_URL" >> "$GITHUB_ENV"
-          printf 'CONVEX_AUTH_TOKEN=%s\n' "$CONVEX_AUTH_TOKEN" >> "$GITHUB_ENV"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun -e 'import {downloadConvexBinaryImpl} from "./runner/convexBackend"; console.log(await downloadConvexBinaryImpl())'
 
-      - name: Run evaluations (no_guidelines experiment)
-        if: ${{ inputs.run_no_guidelines == 'true' }}
+      - name: Generate answers
+        id: generate
         env:
-          OUTPUT_TEMPDIR: /tmp/convex-evals-no-guidelines
-          EVALS_EXPERIMENT: no_guidelines
-        run: bun run runner/index.ts
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: bun scripts/npmDocsTest.ts generate "$SELECTION" "$SHARD"
 
-      - name: Run evaluations (no_guidelines_with_web experiment)
-        if: ${{ inputs.run_no_guidelines_with_web == 'true' }}
-        env:
-          CLIENT_WEB_TOOLS: "1"
-          ENABLE_CLIENT_WEB_PRODUCTION: ${{ vars.ENABLE_CLIENT_WEB_PRODUCTION }}
-          EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
-          OUTPUT_TEMPDIR: /tmp/convex-evals-no-guidelines-with-web
-          EVALS_EXPERIMENT: no_guidelines_with_web
-        run: bun run runner/index.ts
+      - name: Grade answers without model credentials
+        if: always() && !cancelled() && steps.generate.outcome != 'skipped'
+        run: bun scripts/npmDocsTest.ts grade "$SELECTION" "$SHARD"
 
-      - name: Preserve web research traces
-        if: ${{ always() && inputs.run_no_guidelines_with_web == 'true' }}
+      - name: Keep the answers and scores
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: web-research
-          path: /tmp/convex-evals-no-guidelines-with-web/research
-          if-no-files-found: warn
-          retention-days: 30
+          name: docs-test-${{ github.run_id }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/docs-test
+          if-no-files-found: error
+          retention-days: 14
