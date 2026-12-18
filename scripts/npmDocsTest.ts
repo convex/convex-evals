@@ -217,8 +217,22 @@ async function attempt(prompt: string) {
     headers: { "x-session-id": crypto.randomUUID() },
     tools,
     stopWhen: stepCountIs(3),
-    prepareStep: ({ stepNumber }: { stepNumber: number }) =>
-      stepNumber >= 2 || !remaining ? { toolChoice: "none" as const } : {},
+    // On the last step, say plainly that lookups are over. Without this a
+    // model that wants another page writes a tool call as text and stops.
+    prepareStep: ({ stepNumber, messages }) =>
+      stepNumber >= 2 || !remaining
+        ? {
+            toolChoice: "none" as const,
+            messages: [
+              ...messages,
+              {
+                role: "user" as const,
+                content:
+                  "You have no lookups left. Write your complete answer now, starting with `# Files`.",
+              },
+            ],
+          }
+        : {},
     onError: ({ error }) => {
       streamError ??= String(error).slice(0, 600);
     },
