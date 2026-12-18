@@ -86,7 +86,9 @@ for (const line of read("scripts/npm-docs-test/readmes.txt").split("\n")) {
 }
 assert.equal(readmes.size, 21);
 
-const GUIDANCE = pointer + "\n" + entry;
+// Say which file the page is, so a model doesn't spend a lookup re-reading it.
+const ENTRY_PATH = "node_modules/convex/docs/what-to-use-when.md";
+const GUIDANCE = pointer + "\nContents of `" + ENTRY_PATH + "`:\n\n" + entry;
 const tasks = [...new Bun.Glob("*/*/TASK.txt").scanSync({ cwd: "evals" })]
   .sort()
   .map((f, i) => {
@@ -166,7 +168,12 @@ async function attempt(prompt: string) {
   let remaining = 36000;
   const lookup = (p: string) => {
     const path = p.replace(/^\.\//, "").split("#")[0];
-    if (readmes.has(path)) return { page: path, full: readmes.get(path)! };
+    // Accept a README path with or without the node_modules/ prefix.
+    const readme = path.startsWith("node_modules/")
+      ? path
+      : "node_modules/" + path;
+    if (readmes.has(readme))
+      return { page: readme, full: readmes.get(readme)! };
     const page = path.replace(/^node_modules\/convex\/docs\//, "");
     return { page, full: pages.has(page) ? read(join(docs, page)) : null };
   };
@@ -178,6 +185,14 @@ async function attempt(prompt: string) {
       execute: async ({ paths }) =>
         paths.map((p) => {
           const { page, full } = lookup(p);
+          if (page === "what-to-use-when.md") {
+            reads.push({ page, chars: 0, status: "in-prompt" });
+            return {
+              page,
+              status: "already shown in full in your instructions above",
+              body: "",
+            };
+          }
           const body = full?.slice(0, remaining) ?? "";
           remaining -= body.length;
           const status =
