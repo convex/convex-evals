@@ -1,9 +1,10 @@
 /**
  * The no_guidelines_with_docs experiment: the model gets what a fresh Convex
  * project gives a coding agent. That is the AGENTS.md block `npx convex dev`
- * writes, the page it points to (shown in full), and a tool to read the rest
- * of the docs shipped in the convex package and the READMEs of the
- * components that page names.
+ * writes, which an agent harness loads by itself, and a tool to read the docs
+ * shipped in the convex package and the READMEs of the components they name.
+ * Opening the page the block points to is the model's choice, as it is for an
+ * agent.
  *
  * Every file comes from published npm tarballs pinned by integrity hash, so
  * a run always sees the same docs. Moving to a newer convex is a deliberate
@@ -78,17 +79,20 @@ const POINTER_SHA256 =
 
 export const DOCS_ROOT = "node_modules/convex/docs/";
 export const ENTRY_PAGE = "what-to-use-when.md";
-/** Characters of docs a model may read per answer. */
-export const READ_BUDGET_CHARS = 36_000;
+/** Characters of docs a model may read per answer: the entry page (about
+ * 16,000) plus 36,000 more. */
+export const READ_BUDGET_CHARS = 52_000;
 /** Paths per read_doc call. */
 const MAX_PATHS_PER_CALL = 4;
-/** Two lookup rounds, then a step that must write the answer. */
-const MAX_STEPS = 3;
+/** Up to three lookup rounds (the entry page, then what it points to), then
+ * a step that must write the answer. */
+export const LOOKUP_ROUNDS = 3;
+const MAX_STEPS = LOOKUP_ROUNDS + 1;
 
 export const OUT_OF_LOOKUPS_MESSAGE =
   "You have no lookups left. Write your complete answer now, starting with `# Files`.";
 
-const READ_DOC_DESCRIPTION = `Read one or more files from this project's node_modules. Pages in node_modules/convex/docs/ can be given by their path inside that folder (index.md lists them). A component README is node_modules/@convex-dev/<name>/README.md. You can use two rounds, ${READ_BUDGET_CHARS} characters total. After that, write your answer.`;
+const READ_DOC_DESCRIPTION = `Read one or more files from this project's node_modules. Pages in node_modules/convex/docs/ can be given by their path inside that folder (index.md lists them). A component README is node_modules/@convex-dev/<name>/README.md. You can use ${LOOKUP_ROUNDS} rounds, ${READ_BUDGET_CHARS} characters total. After that, write your answer.`;
 
 export type BundledDocs = {
   convexVersion: string;
@@ -96,7 +100,7 @@ export type BundledDocs = {
   pages: ReadonlyMap<string, string>;
   /** READMEs keyed by node_modules/<name>/README.md. */
   readmes: ReadonlyMap<string, string>;
-  /** Inserted into the prompt: the AGENTS.md block and the entry page. */
+  /** Inserted into the prompt: the AGENTS.md block. */
   guidance: string;
   /** Identifies the exact files, for run metadata. */
   manifestSha256: string;
@@ -193,9 +197,10 @@ function listPages(root: string, directory = root): string[] {
   });
 }
 
-export function buildGuidance(pointer: string, entry: string): string {
-  // Name the page, so a model doesn't spend a lookup re-reading it.
-  return `${pointer}\nContents of \`${DOCS_ROOT}${ENTRY_PAGE}\`:\n\n${entry}`;
+/** What goes in the prompt: the AGENTS.md block, as an agent harness would
+ * load it. */
+export function buildGuidance(pointer: string): string {
+  return `Contents of this project's \`AGENTS.md\`:\n\n${pointer}`;
 }
 
 /** Read the unpacked files and check them against the pinned hashes. */
@@ -237,7 +242,7 @@ export function readBundledDocs(cacheRoot: string): BundledDocs {
     convexVersion: version,
     pages,
     readmes,
-    guidance: buildGuidance(pointer, entry),
+    guidance: buildGuidance(pointer),
     manifestSha256: manifestSha256(),
   };
 }
@@ -265,7 +270,7 @@ export function loadBundledDocs(
 export type DocRead = {
   page: string;
   chars: number;
-  status: "read" | "truncated" | "missing" | "in-prompt";
+  status: "read" | "truncated" | "missing";
 };
 
 /** Resolve a path the model asked for to a page or README. */
@@ -301,14 +306,6 @@ export function createDocReader(
   const readPaths = (paths: string[]): DocReadResult[] =>
     paths.map((requested) => {
       const { page, body: full } = resolveDocPath(docs, requested);
-      if (page === ENTRY_PAGE) {
-        reads.push({ page, chars: 0, status: "in-prompt" });
-        return {
-          page,
-          status: "already shown in full in your instructions above",
-          body: "",
-        };
-      }
       const body = full?.slice(0, remaining) ?? "";
       remaining -= body.length;
       const status: DocRead["status"] =

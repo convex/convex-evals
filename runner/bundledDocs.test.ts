@@ -22,13 +22,13 @@ const docs: BundledDocs = {
   pages: new Map([
     ["what-to-use-when.md", "# What to use when"],
     ["index.md", "# Index"],
-    ["database/reading-data.md", "x".repeat(30_000)],
-    ["functions.mdx", "y".repeat(10_000)],
+    ["database/reading-data.md", "x".repeat(40_000)],
+    ["functions.mdx", "y".repeat(20_000)],
   ]),
   readmes: new Map([
     ["node_modules/@convex-dev/presence/README.md", "# Presence"],
   ]),
-  guidance: buildGuidance("POINTER\n", "# What to use when"),
+  guidance: buildGuidance("POINTER\n"),
   manifestSha256: "fixture",
 };
 
@@ -59,20 +59,20 @@ describe("createDocReader", () => {
     reader.readPaths(["database/reading-data.md"]);
     const [second] = reader.readPaths(["functions.mdx"]);
     expect(second.status).toBe("truncated");
-    expect(second.body.length).toBe(READ_BUDGET_CHARS - 30_000);
+    expect(second.body.length).toBe(READ_BUDGET_CHARS - 40_000);
     expect(reader.remaining).toBe(0);
   });
 
-  it("does not spend budget re-reading the page already in the prompt", () => {
+  it("reads the entry page like any other page", () => {
     const reader = createDocReader(docs);
     const [entry] = reader.readPaths([
       "node_modules/convex/docs/what-to-use-when.md",
     ]);
-    expect(entry.body).toBe("");
-    expect(reader.reads).toEqual([
-      { page: "what-to-use-when.md", chars: 0, status: "in-prompt" },
-    ]);
-    expect(reader.remaining).toBe(READ_BUDGET_CHARS);
+    expect(entry).toEqual({
+      page: "what-to-use-when.md",
+      status: "read",
+      body: "# What to use when",
+    });
   });
 });
 
@@ -82,7 +82,6 @@ describe("renderPrompt with bundled docs", () => {
     (moduleOnly) => {
       const base = renderPrompt("Build it", moduleOnly);
       const withDocs = renderPrompt("Build it", moduleOnly, docs.guidance);
-      // The same text the December 2026 docs test sent.
       const at = base.indexOf("\n\n# File Structure\n");
       expect(at).toBeGreaterThan(0);
       expect(withDocs).toBe(
@@ -91,10 +90,8 @@ describe("renderPrompt with bundled docs", () => {
     },
   );
 
-  it("names the entry page it includes", () => {
-    expect(docs.guidance).toBe(
-      "POINTER\n\nContents of `node_modules/convex/docs/what-to-use-when.md`:\n\n# What to use when",
-    );
+  it("gives only the AGENTS.md block, not the page it points to", () => {
+    expect(docs.guidance).toBe("Contents of this project's `AGENTS.md`:\n\nPOINTER\n");
   });
 });
 
@@ -155,10 +152,11 @@ function mockModel(steps: LanguageModelV3StreamPart[][]): MockLanguageModelV3 {
 }
 
 describe("generateWithBundledDocs", () => {
-  it("allows two lookup rounds, then makes the model answer", async () => {
+  it("allows three lookup rounds, then makes the model answer", async () => {
     const model = mockModel([
-      toolCallStep("1", ["index.md"]),
-      toolCallStep("2", ["@convex-dev/presence/README.md"]),
+      toolCallStep("1", ["what-to-use-when.md"]),
+      toolCallStep("2", ["index.md"]),
+      toolCallStep("3", ["@convex-dev/presence/README.md"]),
       textStep("# Files\n## convex/a.ts\n```ts\nx\n```"),
     ]);
     const result = await generateWithBundledDocs({
@@ -171,15 +169,16 @@ describe("generateWithBundledDocs", () => {
     });
 
     expect(result.text).toStartWith("# Files");
-    expect(result.lookupRounds).toBe(2);
+    expect(result.lookupRounds).toBe(3);
     expect(result.reads.map((r) => r.page)).toEqual([
+      "what-to-use-when.md",
       "index.md",
       "node_modules/@convex-dev/presence/README.md",
     ]);
-    expect(model.doStreamCalls).toHaveLength(3);
-    expect(model.doStreamCalls[1].toolChoice).toEqual({ type: "auto" });
+    expect(model.doStreamCalls).toHaveLength(4);
+    expect(model.doStreamCalls[2].toolChoice).toEqual({ type: "auto" });
     // The last step cannot call tools and is told why.
-    const last = model.doStreamCalls[2];
+    const last = model.doStreamCalls[3];
     expect(last.toolChoice).toEqual({ type: "none" });
     expect(JSON.stringify(last.prompt.at(-1))).toContain(
       OUT_OF_LOOKUPS_MESSAGE,

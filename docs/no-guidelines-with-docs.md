@@ -9,14 +9,15 @@ schedule in December 2026.
 
 - The ordinary no-guidelines prompt.
 - After the coding standards, where the old guidelines sat: the AGENTS.md block
-  `npx convex dev` writes (`runner/models/bundledDocsPointer.md`) and the full
-  text of `node_modules/convex/docs/what-to-use-when.md`, the page that block
-  tells agents to read first.
-- A `read_doc` tool. It reads any page in `node_modules/convex/docs/` and the
-  READMEs of the 21 component packages the entry page names, up to four paths
-  a call, two rounds and 36,000 characters per answer. Asking for the entry
-  page again is free and returns "already shown".
-- On the third step tools are off, and the model is told its lookups are used
+  `npx convex dev` writes (`runner/models/bundledDocsPointer.md`), labelled as
+  the project's AGENTS.md. Agent harnesses load that file by themselves. The
+  block tells the model to read `node_modules/convex/docs/what-to-use-when.md`
+  first, but nothing makes it.
+- A `read_doc` tool. It reads any page in `node_modules/convex/docs/`
+  (including `what-to-use-when.md`) and the READMEs of the 21 component
+  packages that page names, up to four paths a call, three rounds and 52,000
+  characters per answer.
+- On the last step tools are off, and the model is told its lookups are used
   up and to write its answer. Without that message weaker models wrote a tool
   call as their answer.
 
