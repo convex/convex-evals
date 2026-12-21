@@ -19,10 +19,10 @@ Detailed results from production runs can be visualized at [convex-evals.netlify
 
 ![Visualizer Screenshot](docs/assets/visualizer.png)
 
-Coding evals run without supplied guidelines, with or without web access.
-[With Guidelines](https://www.convex.dev/evals/coding/with-guidelines) shows
-historical scores. Agents building Convex apps can read the
-[docs shipped with the installed package](https://docs.convex.dev/ai/overview).
+Coding evals run without supplied guidelines, with and without the
+[docs shipped with the installed package](https://docs.convex.dev/ai/overview)
+(`no_guidelines_with_docs`). [With Guidelines](https://www.convex.dev/evals/coding/with-guidelines)
+and the web condition show historical scores.
 
 ## Decision models
 
@@ -172,8 +172,13 @@ MODELS=anthropic/claude-sonnet-5 OUTPUT_TEMPDIR=/tmp/convex-codegen-evals bun ru
 
 ### Environment variables
 
-`no_guidelines_with_web` gives models client-owned Exa search and page-fetch
-tools in our harness. It needs `CLIENT_WEB_TOOLS=1`, `OPENROUTER_API_KEY` and
+`no_guidelines_with_docs` gives models what a fresh Convex project gives an
+agent: the AGENTS.md block, the page it points to, and a tool to read the rest
+of the docs in the convex package. It needs only `OPENROUTER_API_KEY`. See
+[the docs experiment](docs/no-guidelines-with-docs.md).
+
+`no_guidelines_with_web` is no longer scheduled. It gives models client-owned
+Exa search and page-fetch tools in our harness. It needs `CLIENT_WEB_TOOLS=1`, `OPENROUTER_API_KEY` and
 `EXA_API_KEY`. Local runs also need `DISABLE_CONVEX_REPORTING=1`, and
 `bun run evals run -e no_guidelines_with_web -m <model>` sets both flags. See the
 [experiment guide](docs/no-guidelines-with-web.md) and
@@ -357,7 +362,8 @@ The periodic workflow uses the same scheduling policy before it actually queues 
 - otherwise we look at the model's stored OpenRouter first-seen timestamp
 - the target interval starts at `24h`, grows with model age, hits about `30d` at one year old, and approaches `60d` for very old models
 - the due check uses the latest `no_guidelines` attempt, but an attempt from before the current coding benchmark was minted doesn't count (unless it was backfilled into that version), so after a mint every model is due once and the new version fills up on the next pass
-- failed attempts preserve the scheduling cooldown, while web runs do not delay the next baseline run
+- failed attempts preserve the scheduling cooldown, while docs runs do not delay the next baseline run
+- a due model runs both `no_guidelines` and `no_guidelines_with_docs`
 
 The OpenRouter-derived selectors also do a lightweight preflight check so obviously dead models are skipped before entering the matrix.
 

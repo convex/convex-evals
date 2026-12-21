@@ -7,7 +7,7 @@
  *
  * Usage:
  *   bun run scripts/listPeriodicModels.ts --format json [--output-file <path>]
- *     [--experiments '["no_guidelines","no_guidelines_with_web"]']
+ *     [--experiments '["no_guidelines","no_guidelines_with_docs"]']
  *
  * With --experiments, the output is a GitHub Actions matrix of model and
  * experiment pairs instead of a model list.
@@ -16,10 +16,7 @@ import "dotenv/config";
 import chalk from "chalk";
 import { ConvexHttpClient } from "convex/browser";
 import { writeFile } from "node:fs/promises";
-import {
-  ALL_MODELS,
-  PERIODIC_WEB_EXCLUDED_MODELS,
-} from "../runner/models/index.js";
+import { ALL_MODELS } from "../runner/models/index.js";
 import {
   getTextOutputEvalIncompatibilityReason,
   resolveModel,
@@ -222,25 +219,23 @@ export function mergeModelSources(
   };
 }
 
+export const PERIODIC_EXPERIMENTS = [
+  "no_guidelines",
+  "no_guidelines_with_docs",
+] as const;
+
 export function buildPeriodicMatrix(
   models: string[],
   experiments: string[],
-  webExcludedModels: ReadonlySet<string> = new Set(
-    PERIODIC_WEB_EXCLUDED_MODELS,
-  ),
 ): PeriodicMatrixEntry[] {
   for (const experiment of experiments) {
-    if (experiment !== "no_guidelines" && experiment !== "no_guidelines_with_web")
+    // Web runs were retired from the schedule in favour of bundled docs.
+    // Their scores stay on the leaderboard; run them by hand if needed.
+    if (!(PERIODIC_EXPERIMENTS as readonly string[]).includes(experiment))
       throw new Error(`Unsupported periodic experiment: ${experiment}`);
   }
   return models.flatMap((model) =>
-    experiments
-      .filter(
-        (experiment) =>
-          experiment !== "no_guidelines_with_web" ||
-          !webExcludedModels.has(model),
-      )
-      .map((experiment) => ({ model, experiment })),
+    experiments.map((experiment) => ({ model, experiment })),
   );
 }
 
@@ -448,15 +443,6 @@ export async function main(): Promise<void> {
   let serializedModels: string;
   if (experiments) {
     const include = buildPeriodicMatrix(models, experiments);
-    if (experiments.includes("no_guidelines_with_web")) {
-      for (const model of models.filter((m) =>
-        PERIODIC_WEB_EXCLUDED_MODELS.includes(m),
-      )) {
-        logWarning(
-          `[periodic] [matrix] skipping no_guidelines_with_web for ${model}: listed in PERIODIC_WEB_EXCLUDED_MODELS`,
-        );
-      }
-    }
     logSummary(`[periodic] matrix contains ${include.length} jobs`);
     serializedModels = JSON.stringify({ include });
   } else {

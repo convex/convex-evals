@@ -1,7 +1,18 @@
 export const BASELINE_EXPERIMENT = "no_guidelines";
 export const WEB_EXPERIMENT = "no_guidelines_with_web";
+/** The docs shipped in the convex npm package. See docs/no-guidelines-with-docs.md. */
+export const DOCS_EXPERIMENT = "no_guidelines_with_docs";
 
-export type CodingExperiment = typeof BASELINE_EXPERIMENT | typeof WEB_EXPERIMENT;
+export type CodingExperiment =
+  | typeof BASELINE_EXPERIMENT
+  | typeof WEB_EXPERIMENT
+  | typeof DOCS_EXPERIMENT;
+
+export function isBundledDocsExperiment(
+  experiment: string | undefined,
+): boolean {
+  return experiment === DOCS_EXPERIMENT;
+}
 
 export function isWebResearchExperiment(
   experiment: string | undefined,
@@ -24,10 +35,11 @@ export function validateExperimentConfiguration(
   if (
     experiment !== undefined &&
     !isWebResearchExperiment(experiment) &&
+    !isBundledDocsExperiment(experiment) &&
     experiment !== BASELINE_EXPERIMENT
   ) {
     throw new Error(
-      `Unsupported EVALS_EXPERIMENT: ${experiment}. See docs/no-guidelines-with-web.md for the shared web experiment.`,
+      `Unsupported EVALS_EXPERIMENT: ${experiment}. Use ${BASELINE_EXPERIMENT}, ${DOCS_EXPERIMENT} or ${WEB_EXPERIMENT}.`,
     );
   }
 

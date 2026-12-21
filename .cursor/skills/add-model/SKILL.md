@@ -89,24 +89,22 @@ State a dollar estimate and get approval first. Take per-run averages for a mode
 URL=https://fabulous-panther-525.convex.cloud
 ID=$(curl -s $URL/api/query -H 'Content-Type: application/json' \
   -d '{"path":"models:getBySlug","args":{"slug":"anthropic/claude-sonnet-5"}}' | jq -r .value._id)
-for exp in ',"experiment":"no_guidelines"' ',"experiment":"no_guidelines_with_web"'; do
+for exp in ',"experiment":"no_guidelines"' ',"experiment":"no_guidelines_with_docs"'; do
   curl -s $URL/api/query -H 'Content-Type: application/json' \
     -d "{\"path\":\"modelScores:getSchedulingStats\",\"args\":{\"modelId\":\"$ID\"$exp}}" | jq .value.averageRunCostUsd
 done
 ```
 
-Add the baseline and web averages for the estimated cost of one dispatch. Web costs include Exa charges. Scale by the new model's token price if needed.
+Add the baseline and docs averages for the estimated cost of one dispatch. A docs run costs roughly two to three times a baseline run, because the docs entry page goes in every prompt. Scale by the new model's token price if needed.
 
 Then dispatch once:
 
 ```bash
-gh workflow run manual_evals.yml --ref main -f models=<slug> -f run_no_guidelines=true -f run_no_guidelines_with_web=true
+gh workflow run manual_evals.yml --ref main -f models=<slug> -f run_no_guidelines=true -f run_no_guidelines_with_docs=true
 ```
 
-- Web runs fail unless the repo variable `ENABLE_CLIENT_WEB_PRODUCTION` is `true` (`gh variable list`). The workflow supplies `EXA_API_KEY` and `CLIENT_WEB_TOOLS=1`.
 - If the provider rate-limits, pass `-f max_concurrency=2` or `1`.
 - The conditions are sequential steps in one job, and a failed step skips the rest. Re-dispatch just the missing ones with the others set to `false`.
-- In a web run, a provider or Exa error that survives its retries aborts the whole run, which is marked failed rather than scored. Read the log, re-dispatch, and don't count it.
 
 Find the runs with `gh run list --workflow=manual_evals.yml --limit 3`, follow one with `gh run watch <id>`, and read failures with `gh run view <id> --log-failed`.
 

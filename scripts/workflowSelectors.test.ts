@@ -150,25 +150,20 @@ describe("periodic selector helpers", () => {
     );
   });
 
-  it("skips only the web condition for web-excluded models", () => {
+  it("schedules the baseline and bundled docs for every model", () => {
     expect(
-      buildPeriodicMatrix(
-        ["a", "b"],
-        ["no_guidelines", "no_guidelines_with_web"],
-        new Set(["b"]),
-      ),
+      buildPeriodicMatrix(["a", "b"], ["no_guidelines", "no_guidelines_with_docs"]),
     ).toEqual([
       { model: "a", experiment: "no_guidelines" },
-      { model: "a", experiment: "no_guidelines_with_web" },
+      { model: "a", experiment: "no_guidelines_with_docs" },
       { model: "b", experiment: "no_guidelines" },
+      { model: "b", experiment: "no_guidelines_with_docs" },
     ]);
   });
 
-  it("keeps excluded models when web is not scheduled", () => {
-    expect(
-      buildPeriodicMatrix(["b"], ["no_guidelines"], new Set(["b"])),
-    ).toEqual([
-      { model: "b", experiment: "no_guidelines" },
-    ]);
+  it("no longer schedules web runs", () => {
+    expect(() =>
+      buildPeriodicMatrix(["a"], ["no_guidelines", "no_guidelines_with_web"]),
+    ).toThrow("Unsupported periodic experiment");
   });
 });

@@ -46,6 +46,7 @@ import { convexScorer, getEvalPipeline, walkAnswer } from "./scorer.js";
 import { InfrastructureError } from "./convexBackend.js";
 import {
   isWebResearchExperiment,
+  isBundledDocsExperiment,
   BASELINE_EXPERIMENT,
   validateExperimentConfiguration,
 } from "./experiments.js";
@@ -55,6 +56,7 @@ import {
   ClientWebTimeoutError,
 } from "./models/clientWebLoop.js";
 import { requireWebResearchApiKey } from "./models/webResearchTools.js";
+import { loadBundledDocs } from "./models/bundledDocs.js";
 import { computeBenchmarkDefinition } from "./benchmark.js";
 import {
   ensureModelFromSlug,
@@ -297,11 +299,21 @@ export async function runEvalsForModel(
   const experiment = config.experiment ?? BASELINE_EXPERIMENT;
   validateExperimentConfiguration(experiment);
   validateWebResearchRun(experiment);
-  if (isWebResearchExperiment(experiment)) {
-    if (config.executionMode === "answer")
-      throw new Error(
-        "no_guidelines_with_web requires model generation, not answer validation.",
-      );
+  if (
+    (isWebResearchExperiment(experiment) ||
+      isBundledDocsExperiment(experiment)) &&
+    config.executionMode === "answer"
+  )
+    throw new Error(
+      `${experiment} requires model generation, not answer validation.`,
+    );
+  // Fetch and check the pinned docs before starting a run, so a registry
+  // outage fails here rather than as a run full of infrastructure errors.
+  if (isBundledDocsExperiment(experiment)) {
+    const docs = await loadBundledDocs();
+    logInfo(
+      `Bundled docs: convex ${docs.convexVersion}, ${docs.pages.size} pages, ${docs.readmes.size} READMEs`,
+    );
   }
   const {
     model,
