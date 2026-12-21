@@ -273,7 +273,10 @@ export type DocRead = {
   status: "read" | "truncated" | "missing";
 };
 
-/** Resolve a path the model asked for to a page or README. */
+/** Resolve a path the model asked for to a page or README. An agent with a
+ * file system could search for a page it misnamed, and this tool can't list
+ * folders, so near misses resolve: `.md` for `.mdx` and the other way round,
+ * and a docs path written from `convex/docs/` or `docs/`. */
 export function resolveDocPath(
   docs: Pick<BundledDocs, "pages" | "readmes">,
   requested: string,
@@ -285,8 +288,17 @@ export function resolveDocPath(
     : `node_modules/${path}`;
   const readmeBody = docs.readmes.get(readme);
   if (readmeBody !== undefined) return { page: readme, body: readmeBody };
-  const page = path.startsWith(DOCS_ROOT) ? path.slice(DOCS_ROOT.length) : path;
-  return { page, body: docs.pages.get(page) ?? null };
+  const page = path.replace(/^(?:node_modules\/)?(?:convex\/)?(?:docs\/)?/, "");
+  const candidates = [
+    page,
+    page.replace(/\.md$/, ".mdx"),
+    page.replace(/\.mdx$/, ".md"),
+  ];
+  for (const candidate of candidates) {
+    const body = docs.pages.get(candidate);
+    if (body !== undefined) return { page: candidate, body };
+  }
+  return { page, body: null };
 }
 
 type DocReadResult = { page: string; status: string; body: string };

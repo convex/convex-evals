@@ -39,6 +39,9 @@ describe("resolveDocPath", () => {
     ["./node_modules/convex/docs/index.md", "index.md"],
     ["node_modules/convex/docs/database/reading-data.md#indexes", "database/reading-data.md"],
     ["functions.mdx", "functions.mdx"],
+    ["functions.md", "functions.mdx"],
+    ["docs/index.md", "index.md"],
+    ["convex/docs/what-to-use-when.md", "what-to-use-when.md"],
   ])("finds %s", (requested, page) => {
     const resolved = resolveDocPath(docs, requested);
     expect(resolved.page).toBe(page);
