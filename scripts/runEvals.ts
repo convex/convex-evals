@@ -39,7 +39,11 @@ if (!DEFAULT_MODEL) {
 }
 
 // Valid experiment values
-const VALID_EXPERIMENTS = ["no_guidelines", "no_guidelines_with_web"] as const;
+const VALID_EXPERIMENTS = [
+  "no_guidelines",
+  "no_guidelines_with_docs",
+  "no_guidelines_with_web",
+] as const;
 type Experiment = (typeof VALID_EXPERIMENTS)[number];
 
 interface ModelChoice {
@@ -200,6 +204,8 @@ async function runEvals(options: RunOptions): Promise<void> {
     console.log(
       "  Web tools: filtered Exa search and fetch; local reporting disabled",
     );
+  if (options.experiment === "no_guidelines_with_docs")
+    console.log("  Docs: pinned convex package docs and component READMEs");
   console.log("");
 
   const child = spawn("bun", ["run", "runner/index.ts"], {
@@ -323,6 +329,7 @@ async function selectExperiment(): Promise<SelectResult<Experiment | undefined>>
     message: "Which condition?",
     choices: [
       { name: "no_guidelines (baseline)", value: "no_guidelines" },
+      { name: "no_guidelines_with_docs (docs bundled in the convex package)", value: "no_guidelines_with_docs" },
       { name: "no_guidelines_with_web (shared web tools, no guidelines)", value: "no_guidelines_with_web" },
       { name: "← Back", value: "back" },
     ],

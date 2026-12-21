@@ -11,15 +11,15 @@ on:
         required: false
         default: ""
       run_no_guidelines:
-        description: "Run the baseline without web access"
+        description: "Run the baseline (no guidelines, no docs)"
         required: false
         default: "true"
         type: choice
         options:
           - "true"
           - "false"
-      run_no_guidelines_with_web:
-        description: "Run no_guidelines_with_web (Exa search and fetch)"
+      run_no_guidelines_with_docs:
+        description: "Run no_guidelines_with_docs (docs bundled in the convex package)"
         required: false
         default: "false"
         type: choice
@@ -42,8 +42,8 @@ permissions:
 jobs:
   run-evals:
     runs-on: ubuntu-latest
-    # Full web suites at concurrency 1 can exceed two hours with provider retries.
-    # Keep per-eval limits unchanged; allow the complete suite to finish.
+    # Full suites of both conditions at concurrency 1 can exceed two hours with
+    # provider retries. Keep per-eval limits unchanged; allow them to finish.
     timeout-minutes: 240
 
     env:
@@ -77,9 +77,9 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Check selected conditions
-        if: inputs.run_no_guidelines != 'true' && inputs.run_no_guidelines_with_web != 'true'
+        if: inputs.run_no_guidelines != 'true' && inputs.run_no_guidelines_with_docs != 'true'
         run: |
-          echo "::error::Select the baseline, web access, or both."
+          echo "::error::Select the baseline, bundled docs, or both."
           exit 1
 
       - name: Disable reporting on branch pilots
@@ -102,21 +102,9 @@ jobs:
           EVALS_EXPERIMENT: no_guidelines
         run: bun run runner/index.ts
 
-      - name: Run evaluations (no_guidelines_with_web experiment)
-        if: ${{ inputs.run_no_guidelines_with_web == 'true' }}
+      - name: Run evaluations (no_guidelines_with_docs experiment)
+        if: ${{ inputs.run_no_guidelines_with_docs == 'true' }}
         env:
-          CLIENT_WEB_TOOLS: "1"
-          ENABLE_CLIENT_WEB_PRODUCTION: ${{ vars.ENABLE_CLIENT_WEB_PRODUCTION }}
-          EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
-          OUTPUT_TEMPDIR: /tmp/convex-evals-no-guidelines-with-web
-          EVALS_EXPERIMENT: no_guidelines_with_web
+          OUTPUT_TEMPDIR: /tmp/convex-evals-no-guidelines-with-docs
+          EVALS_EXPERIMENT: no_guidelines_with_docs
         run: bun run runner/index.ts
-
-      - name: Preserve web research traces
-        if: ${{ always() && inputs.run_no_guidelines_with_web == 'true' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: web-research
-          path: /tmp/convex-evals-no-guidelines-with-web/research
-          if-no-files-found: warn
-          retention-days: 30

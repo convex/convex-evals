@@ -40,24 +40,26 @@ Task playbooks live in `.cursor/skills/<name>/SKILL.md`. Read the matching one b
 
 ## Current experiments
 
-Coding runs default to `no_guidelines`. Only `no_guidelines_with_web` adds tools.
+Coding runs default to `no_guidelines`. The periodic schedule runs it and
+`no_guidelines_with_docs`, which gives the model the docs bundled in a pinned
+convex release and a `read_doc` tool (see `docs/no-guidelines-with-docs.md`).
+`no_guidelines_with_web` is no longer scheduled; its scores stay on the leaderboard.
 Decision runs use `no_guidelines`. The old file in `runner/models/guidelines.md`
 is frozen for downloads, benchmark hashes and offline replay. Keep it byte-for-byte
 identical. A missing experiment in historical results means With Guidelines.
 
-## Web experiment direction
+## Web experiment (retired from the schedule)
 
+The periodic and manual workflows no longer run `no_guidelines_with_web`. The
+code stays so old runs can be replayed and the condition re-run locally.
 `no_guidelines_with_web` is the sole web experiment, using client-owned Exa
 search and page-fetch tools. Set `CLIENT_WEB_TOOLS=1`; eval runs cannot use the
 historical unfiltered server-tool path. Both `OPENROUTER_API_KEY` and `EXA_API_KEY`
 are required. See `docs/web-source-filtering.md` for benchmark-source protections
 and limits, and `docs/client-web-rollout.md` for a record of the rollout. Use
 `DISABLE_CONVEX_REPORTING=1` for local validation.
-It runs in production. The repo variables `ENABLE_CLIENT_WEB_PRODUCTION`
-(required for web runs from main-branch Actions) and
-`ENABLE_NO_GUIDELINES_WITH_WEB` (adds the web condition to the periodic
-schedule) have both been `true` since 2026-09-16. Periodic web runs skip the
-models in `PERIODIC_WEB_EXCLUDED_MODELS` (`runner/models/index.ts`).
+The repo variables `ENABLE_CLIENT_WEB_PRODUCTION` and
+`ENABLE_NO_GUIDELINES_WITH_WEB` no longer affect any workflow.
 The earlier provider-search and native coding-harness experiments are retired;
 do not resume them from old handoffs. Historical experiment literals in the
 backend are storage compatibility only.
@@ -87,8 +89,8 @@ MODELS=openai/gpt-5.2-codex TEST_FILTER=000-fundamentals bun run local:run
 # Run multiple specific evals (TEST_FILTER is a regex):
 MODELS=openai/gpt-5.2-codex TEST_FILTER="003-crons|012-index_and_filter|000-use_query" bun run local:run
 
-# Run with web access:
-bun run evals run -e no_guidelines_with_web -m openai/gpt-5
+# Run with the bundled docs:
+bun run evals run -e no_guidelines_with_docs -m openai/gpt-5
 ```
 
 The `local:run` script is just `bun run runner/index.ts`. The convenience aliases `local:run:fundamentals` and `local:run:one` in package.json show the pattern.

@@ -33,21 +33,13 @@ jobs:
         run: npm install -g bun@1.3.8
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      # Web runs are included when ENABLE_NO_GUIDELINES_WITH_WEB is true.
-      - id: set-experiments
-        env:
-          ENABLE_WEB: ${{ vars.ENABLE_NO_GUIDELINES_WITH_WEB }}
-        run: |
-          if [ "$ENABLE_WEB" = "true" ]; then
-            echo 'experiments=["no_guidelines","no_guidelines_with_web"]' >> "$GITHUB_OUTPUT"
-          else
-            echo 'experiments=["no_guidelines"]' >> "$GITHUB_OUTPUT"
-          fi
       - id: set-models
         env:
           CONVEX_EVAL_URL: ${{ secrets.CONVEX_EVAL_URL }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          EXPERIMENTS: ${{ steps.set-experiments.outputs.experiments }}
+          # Web runs were retired from the schedule (their scores stay on the
+          # leaderboard). Bundled docs replaced them.
+          EXPERIMENTS: '["no_guidelines","no_guidelines_with_docs"]'
         run: |
           bun run scripts/listPeriodicModels.ts --format json --experiments "$EXPERIMENTS" --output-file /tmp/periodic-matrix.json
           matrix=$(< /tmp/periodic-matrix.json)
@@ -113,19 +105,4 @@ jobs:
         env:
           OUTPUT_TEMPDIR: /tmp/convex-evals
           EVALS_EXPERIMENT: ${{ matrix.experiment }}
-          ENABLE_CLIENT_WEB_PRODUCTION: ${{ vars.ENABLE_CLIENT_WEB_PRODUCTION }}
-          EXA_API_KEY: ${{ matrix.experiment == 'no_guidelines_with_web' && secrets.EXA_API_KEY || '' }}
-        run: |
-          if [ "$EVALS_EXPERIMENT" = "no_guidelines_with_web" ]; then
-            export CLIENT_WEB_TOOLS=1
-          fi
-          bun run runner/index.ts
-
-      - name: Preserve web research traces
-        if: ${{ always() && matrix.experiment == 'no_guidelines_with_web' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: web-research-${{ strategy.job-index }}
-          path: /tmp/convex-evals/research
-          if-no-files-found: warn
-          retention-days: 30
+        run: bun run runner/index.ts

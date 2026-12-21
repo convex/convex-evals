@@ -23,9 +23,15 @@ import {
   SYSTEM_PROMPT,
 } from "./index.js";
 import {
+  isBundledDocsExperiment,
   isWebResearchExperiment,
   validateExperimentConfiguration,
 } from "../experiments.js";
+import {
+  generateWithBundledDocs,
+  loadBundledDocs,
+  type BundledDocsGeneration,
+} from "./bundledDocs.js";
 import {
   generateWithWebResearch,
   saveWebResearchTrace,
@@ -429,6 +435,87 @@ function getMaxOutputTokens(model: ResolvedModel): number {
   return 16384;
 }
 
+/**
+ * Sum the usage of every step in a docs answer (each lookup round is its own
+ * model request) and record which pages were read.
+ */
+export async function combineBundledDocsUsage(
+  generation: Pick<
+    BundledDocsGeneration,
+    "stepUsage" | "reads" | "lookupRounds" | "timeToFirstTokenMs"
+  >,
+  context: {
+    convexVersion: string;
+    manifestSha256: string;
+    modelName: string;
+    baseURL: string;
+  },
+): Promise<LanguageModelUsage> {
+  const steps = await Promise.all(
+    generation.stepUsage.map((usage) =>
+      enrichUsageWithOpenRouterPricingFallback(
+        usage,
+        context.modelName,
+        context.baseURL,
+      ),
+    ),
+  );
+  const sum = (
+    pick: (usage: LanguageModelUsage) => number | undefined,
+  ): number | undefined => {
+    const values = steps.map((usage) => (usage ? pick(usage) : undefined));
+    return values.length > 0 &&
+      values.every((v): v is number => typeof v === "number")
+      ? values.reduce((total, v) => total + v, 0)
+      : undefined;
+  };
+  const raws = steps.map((usage) =>
+    usage?.raw && typeof usage.raw === "object"
+      ? (usage.raw as Record<string, unknown>)
+      : {},
+  );
+  const costs = raws.map((raw) => asFiniteNumber(raw.cost));
+  const cost =
+    costs.length > 0 && costs.every((c): c is number => c !== null)
+      ? costs.reduce((total, c) => total + c, 0)
+      : undefined;
+  const combined: LanguageModelUsage = {
+    inputTokens: sum((u) => u.inputTokens),
+    inputTokenDetails: {
+      noCacheTokens: sum((u) => u.inputTokenDetails?.noCacheTokens),
+      cacheReadTokens: sum((u) => u.inputTokenDetails?.cacheReadTokens),
+      cacheWriteTokens: sum((u) => u.inputTokenDetails?.cacheWriteTokens),
+    },
+    outputTokens: sum((u) => u.outputTokens),
+    outputTokenDetails: {
+      textTokens: sum((u) => u.outputTokenDetails?.textTokens),
+      reasoningTokens: sum((u) => u.outputTokenDetails?.reasoningTokens),
+    },
+    totalTokens: sum((u) => u.totalTokens),
+    reasoningTokens: sum((u) => u.reasoningTokens),
+    cachedInputTokens: sum((u) => u.cachedInputTokens),
+    raw: {
+      ...(cost !== undefined ? { cost } : {}),
+      ...(raws.some((raw) => raw.costEstimatedFromPricing === true)
+        ? { costEstimatedFromPricing: true }
+        : {}),
+      bundledDocs: {
+        convexVersion: context.convexVersion,
+        manifestSha256: context.manifestSha256,
+        lookupRounds: generation.lookupRounds,
+        reads: generation.reads,
+        modelSteps: steps.length,
+      },
+    },
+  };
+  return (
+    attachTimeToFirstTokenUsage({
+      usage: combined,
+      timeToFirstTokenMs: generation.timeToFirstTokenMs,
+    }) ?? combined
+  );
+}
+
 // ── Model class ───────────────────────────────────────────────────────
 
 export class Model {
@@ -452,9 +539,42 @@ export class Model {
     openRouterGenerationId?: string;
   }> {
     validateClientWebRun(process.env.EVALS_EXPERIMENT);
-    const userPrompt = renderPrompt(prompt, request.moduleOnly);
     const maxTokens = getMaxOutputTokens(this.resolved);
     const languageModel = this.languageModel;
+
+    if (isBundledDocsExperiment(process.env.EVALS_EXPERIMENT)) {
+      const docs = await loadBundledDocs();
+      const generation = await generateWithBundledDocs({
+        model: languageModel,
+        docs,
+        system: SYSTEM_PROMPT,
+        prompt: renderPrompt(prompt, request.moduleOnly, docs.guidance),
+        maxOutputTokens: maxTokens,
+        sessionId: request.sessionId,
+        ...(this.resolved.apiKind === "responses"
+          ? { providerOptions: { openai: { reasoningEffort: "medium" } } }
+          : {}),
+      });
+      const openRouterGenerationId = extractOpenRouterGenerationId(
+        generation.response,
+      );
+      if (generation.text.trim().length === 0)
+        throw new EmptyProviderResponseError(openRouterGenerationId);
+      const usage = await combineBundledDocsUsage(generation, {
+        convexVersion: docs.convexVersion,
+        manifestSha256: docs.manifestSha256,
+        modelName: this.resolved.runnableName,
+        baseURL: this.resolved.baseURL,
+      });
+      return {
+        files: parseMarkdownResponse(generation.text),
+        usage,
+        rawResponse: generation.text,
+        openRouterGenerationId,
+      };
+    }
+
+    const userPrompt = renderPrompt(prompt, request.moduleOnly);
 
     if (process.env.CLIENT_WEB_TOOLS === "1") {
       if (this.resolved.apiKind !== "chat")
@@ -694,6 +814,7 @@ const FILE_FORMAT_EXAMPLE = [
 export function renderPrompt(
   taskDescription: string,
   moduleOnly = false,
+  guidance?: string,
 ): string {
   const artifact = moduleOnly ? "TypeScript module" : "Convex backend";
   const fileExample = moduleOnly
@@ -721,6 +842,9 @@ ${fileExample}`,
 - Maintain a friendly and approachable tone in any comments or documentation.`);
 
   validateExperimentConfiguration(process.env.EVALS_EXPERIMENT);
+
+  // Where the old guidelines sat: after the coding standards.
+  if (guidance !== undefined) sections.push(guidance);
 
   if (moduleOnly) {
     sections.push(`# File Structure
