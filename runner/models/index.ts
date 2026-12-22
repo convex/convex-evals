@@ -42,6 +42,7 @@ export const ALL_MODELS: string[] = [
   "z-ai/glm-5.3-flash",
   "poolside/laguna-s-2.1",
   "moonshotai/kimi-k3.1-pro",
+  "x-ai/grok-4.7",
   "x-ai/grok-4.6",
   "meta/muse-wonder",
   "meta/muse-spark-1.3",
